@@ -185,6 +185,21 @@ fn extension_settings_use_manifest_choices_and_update_the_composer() {
 }
 
 #[test]
+fn web_cover_size_is_saved_per_extension() {
+    let mut rt = runtime(fixtures::cover_art_size);
+    let picked = |rt: &Runtime<App>, id: &str| {
+        let provider = rt.state.installed.iter().find(|i| i.manifest.id == id).unwrap();
+        rt.state.pick_index(id, &provider.manifest.options[0])
+    };
+    assert_eq!(picked(&rt, "qobuz-web"), 1);
+    assert!(rt.find("setting-qobuz-web-cover-size/segment2").is_none());
+    tap(&mut rt, "setting-qobuz-web-cover-size/segment0");
+    assert_eq!(picked(&rt, "qobuz-web"), 0);
+    assert_eq!(picked(&rt, "tidal-web"), 2);
+    assert_eq!(rt.state.settings.options["qobuz-web/cover-size"], "600");
+}
+
+#[test]
 fn extension_settings_fold_without_moving_the_card_header() {
     let mut rt = runtime_at(|s| {
         fixtures::extension_options(s);

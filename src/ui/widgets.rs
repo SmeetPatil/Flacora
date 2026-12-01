@@ -5,7 +5,9 @@ use crate::extensions::ExtOption;
 use crate::services::Service;
 use crate::astryx::SegmentedControl;
 use rune::{El, SurfaceFit, Tx, el};
-pub use crate::astryx::{page, page_header, page_header_with_subtitle, section, card, badge, badge_with_icon, segmented, filter_group, filter_button, error_banner, scroll_bar_style, page_scroll, status_badge, cover, icon_button, clear_input_button, danger_icon_button, button, empty_state};
+pub use crate::astryx::{page, page_header, page_header_with_subtitle, section, card, badge, badge_with_icon, segmented, filter_group, filter_button, error_banner, scroll_bar_style, page_scroll, status_badge, cover, icon_button, clear_input_button, danger_icon_button, button};
+// Flacora's empty pages fill the space left under their header.
+pub use crate::astryx::empty_page as empty_state;
 
 /// Formats extension-provided captions for display while preserving mixed-case names and paths.
 pub fn title_case_label(label: &str) -> String {
@@ -17,7 +19,7 @@ pub fn title_case_label(label: &str) -> String {
             title.push(' ');
         }
         let connector = matches!(word, "a" | "an" | "and" | "as" | "at" | "by" | "for" | "from" | "in" | "of" | "on" | "or" | "per" | "the" | "to" | "via" | "with");
-        if (middle && connector) || word.contains(['.', '/', '\\', '@']) || word.chars().any(char::is_uppercase) {
+        if (middle && connector) || word == "px" || word.contains(['.', '/', '\\', '@']) || word.chars().any(char::is_uppercase) {
             title.push_str(word);
         } else if let Some(first) = word.chars().next() {
             title.extend(first.to_uppercase());

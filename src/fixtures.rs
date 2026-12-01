@@ -500,6 +500,13 @@ pub fn extension_options(s: &mut App) {
     s.url = TextEdit::new("https://tidal.com/track/441821360");
 }
 
+pub fn cover_art_size(s: &mut App) {
+    *s = app();
+    s.page = Page::Extensions;
+    s.installed = ["qobuz-web", "tidal-web"].map(installed).into();
+    s.extension_settings = Some("qobuz-web".into());
+}
+
 pub fn settings(s: &mut App) {
     *s = app();
     s.page = Page::Settings;

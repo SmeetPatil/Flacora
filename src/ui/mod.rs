@@ -265,7 +265,7 @@ fn notification(
         NotificationKind::Warning => crate::astryx::Tone::Warning,
         NotificationKind::Error => crate::astryx::Tone::Error,
     };
-    let mut toast = Toast::new(k, key, tone, &note.message).on_close(dismiss);
+    let mut toast = Toast::new(key, tone, note.message.as_str()).on_close(k, dismiss);
     if has_undo {
         toast = toast.action(k, "Undo", |s: &mut App, _| s.undo_last());
     }

@@ -211,6 +211,7 @@ fn main() {
             ("extension-badges", fixtures::extension_badges),
             ("extension-status", fixtures::extension_status),
             ("extension-options", fixtures::extension_options),
+            ("cover-art-size", fixtures::cover_art_size),
             ("extension-updates", fixtures::extension_updates_available),
             ("extension-updates-light", fixtures::extension_updates_light),
             ("extension-updates-current", fixtures::extension_updates_current),

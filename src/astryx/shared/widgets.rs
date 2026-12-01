@@ -1,6 +1,8 @@
 //! Shared Astryx surfaces, controls and composition patterns.
 use super::icons;
-use super::theme::{CARD_PADDING, FLACORA, Kit, PAGE_CONTENT_MAX_WIDTH, PAGE_INSET};
+use super::Kit;
+use super::theme::FOCUS_RING_WIDTH;
+use super::layout::{CARD_PADDING, LAYOUT, PAGE_CONTENT_MAX_WIDTH, PAGE_INSET};
 use super::{Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, SegmentedControl};
 use rune::{
     Color, El, Icon, Image, LiveRegion, ScrollSpec, SurfaceFit, TextEdit, Tx, col, el, icon, row,
@@ -16,7 +18,7 @@ pub fn page(key: &'static str) -> El {
         .grow(1.0)
         .min_h(0.0)
         .padding(PAGE_INSET)
-        .gap(FLACORA.spacing.section)
+        .gap(LAYOUT.spacing.section)
 }
 
 /// Page title with a one-line description and actions on the right.
@@ -36,15 +38,15 @@ pub fn page_header_with_subtitle(k: &Kit, title: &str, subtitle: El, actions: Ve
     let mut head = row()
         .key("page-head")
         .w_full()
-        .gap(FLACORA.spacing.group)
+        .gap(LAYOUT.spacing.group)
         .center_y()
         .flex_wrap()
         .child(
             col()
-                .gap(FLACORA.spacing.small)
+                .gap(LAYOUT.spacing.small)
                 .grow(1.0)
                 .shrink()
-                .min_w(FLACORA.page.header_min_width)
+                .min_w(LAYOUT.page.header_min_width)
                 .child(
                     text(title.to_owned())
                         .role("heading")
@@ -59,13 +61,14 @@ pub fn page_header_with_subtitle(k: &Kit, title: &str, subtitle: El, actions: Ve
     head
 }
 
-/// A heading above a group of rows, with an optional count.
-pub fn section(k: &Kit, title: &str, count: Option<usize>) -> El {
-    let mut head = row().gap(FLACORA.spacing.inline).center_y().child(
-        text(title.to_owned())
+/// A heading above a group of rows, with an optional count badge.
+pub fn section(k: &Kit, title: impl Into<String>, count: Option<usize>) -> El {
+    let mut head = row().gap(LAYOUT.spacing.inline).center_y().child(
+        text(title.into())
             .role("heading")
             .font(k.subheading)
-            .color(k.c.text_strong),
+            .color(k.c.text_strong)
+            .truncate(),
     );
     if let Some(count) = count {
         head = head.child(badge(k, count.to_string()));
@@ -73,33 +76,25 @@ pub fn section(k: &Kit, title: &str, count: Option<usize>) -> El {
     head
 }
 
+/// A [`surface`](super::surface) of the full width, 12 points inside its edge, around `body`.
 pub fn card(k: &Kit, key: impl Into<String>, body: El) -> El {
-    col()
-        .key(key)
-        .role("group")
-        .w_full()
-        .min_w(0.0)
-        .padding(CARD_PADDING)
-        .radius(k.card_radius)
-        .fill(k.c.surface_raised_base)
-        .border(FLACORA.border.normal, k.c.border_base)
-        .child(body)
+    super::surface(k).key(key).role("group").w_full().min_w(0.0).padding(CARD_PADDING).child(body)
 }
 
 pub fn badge(k: &Kit, label: impl Into<String>) -> El {
     Badge::new(label)
         .variant(BadgeVariant::Subtle)
         .build(k)
-        .px(FLACORA.badge.padding_x)
-        .h(FLACORA.badge.height)
-        .radius(FLACORA.badge.radius)
+        .px(LAYOUT.badge.padding_x)
+        .h(LAYOUT.badge.height)
+        .radius(LAYOUT.badge.radius)
 }
 
 pub fn badge_with_icon(k: &Kit, label: &str, leading: El) -> El {
     row()
         .center()
-        .gap(FLACORA.spacing.small)
-        .pr(FLACORA.spacing.inline)
+        .gap(LAYOUT.spacing.small)
+        .pr(LAYOUT.spacing.inline)
         .child(leading.a11y_hidden())
         .child(badge(k, label).px(0.0).fill(Color::TRANSPARENT))
 }
@@ -114,7 +109,7 @@ pub fn filter_group(key: &str, label: &str) -> El {
         .role("radiogroup")
         .label(label.to_owned())
         .focus_group()
-        .gap(FLACORA.spacing.small)
+        .gap(LAYOUT.spacing.small)
         .center_y()
         .flex_wrap()
 }
@@ -142,7 +137,7 @@ pub fn filter_button<S: 'static>(
     if let Some(leading) = leading {
         button = button.label_with(move |font, ink| {
             row()
-                .gap(FLACORA.spacing.label)
+                .gap(LAYOUT.spacing.label)
                 .center_y()
                 .child(leading.a11y_hidden())
                 .child(text(label).font(font).color(ink))
@@ -164,13 +159,13 @@ pub fn error_banner(k: &Kit, key: String, title: &str, detail: El, action: Optio
         .live_region(LiveRegion::Assertive)
         .w_full()
         .min_w(0.0)
-        .gap(FLACORA.spacing.group)
-        .padding(FLACORA.spacing.group)
+        .gap(LAYOUT.spacing.group)
+        .padding(LAYOUT.spacing.group)
         .items_start()
         .radius(k.radius.lg)
         .fill(k.c.danger.bg)
         .child(
-            icon(&icons::CIRCLE_X, FLACORA.icons.large)
+            icon(&icons::CIRCLE_X, LAYOUT.icons.large)
                 .color(k.c.danger.icon)
                 .a11y_hidden(),
         )
@@ -179,7 +174,7 @@ pub fn error_banner(k: &Kit, key: String, title: &str, detail: El, action: Optio
                 .grow(1.0)
                 .shrink()
                 .min_w(0.0)
-                .gap(FLACORA.spacing.text)
+                .gap(LAYOUT.spacing.text)
                 .child(
                     text(title.to_owned())
                         .font(k.alert_heading)
@@ -207,18 +202,18 @@ pub fn confirmation_dialog<S: 'static>(
         .label(title.to_owned())
         .description(detail.clone())
         .w_full()
-        .max_w(FLACORA.overlay.dialog_max_width)
+        .max_w(LAYOUT.parts.dialog_max_width)
         .padding(metrics.padding)
-        .gap(FLACORA.spacing.section)
+        .gap(LAYOUT.spacing.section)
         .radius(metrics.radius)
         .fill(k.c.surface_float)
-        .border(FLACORA.border.normal, k.c.border_base)
+        .border(LAYOUT.border.normal, k.c.border_base)
         .modal(true, dismiss)
         .modal_click_outside(false)
         .focus_return(trigger.to_owned())
         .child(
             col()
-                .gap(FLACORA.spacing.small)
+                .gap(LAYOUT.spacing.small)
                 .child(
                     text(title.to_owned())
                         .role("heading")
@@ -235,7 +230,7 @@ pub fn confirmation_dialog<S: 'static>(
         )
         .child(
             row()
-                .gap(FLACORA.spacing.inline)
+                .gap(LAYOUT.spacing.inline)
                 .justify_end()
                 .child(keep.autofocus().default_button())
                 .child(confirm),
@@ -245,7 +240,7 @@ pub fn confirmation_dialog<S: 'static>(
         .w_full()
         .h_full()
         .fill(k.c.scrim)
-        .padding(FLACORA.overlay.margin)
+        .padding(LAYOUT.parts.overlay_margin)
         .center()
         .child(dialog)
 }
@@ -275,13 +270,13 @@ pub fn status_badge(k: &Kit, glyph: &'static Icon, label: &str, status: Option<S
     row()
         .role("status")
         .label(label.to_owned())
-        .h(FLACORA.badge.height)
-        .px(FLACORA.badge.padding_x)
-        .gap(FLACORA.spacing.small)
+        .h(LAYOUT.badge.height)
+        .px(LAYOUT.badge.padding_x)
+        .gap(LAYOUT.spacing.small)
         .center()
-        .radius(FLACORA.badge.status_radius)
+        .radius(LAYOUT.badge.status_radius)
         .fill(bg)
-        .child(icon(glyph, FLACORA.icons.badge).color(ink).a11y_hidden())
+        .child(icon(glyph, LAYOUT.icons.badge).color(ink).a11y_hidden())
         .child(
             text(label.to_owned())
                 .font(k.ty.small_medium)
@@ -300,7 +295,7 @@ pub fn cover(k: &Kit, image: Option<&Image>, size: f32) -> El {
     match image.filter(|i| i.error().is_none()) {
         Some(image) => base.pixels_fit(image.pixels(), SurfaceFit::Fill),
         None => base.center().child(
-            icon(&icons::MUSIC, size * FLACORA.artwork.placeholder_ratio).color(k.c.icon_muted),
+            icon(&icons::MUSIC, size * LAYOUT.parts.placeholder_ratio).color(k.c.icon_muted),
         ),
     }
 }
@@ -376,46 +371,60 @@ pub fn button<S: 'static>(
     b.action().build(k).key(key.to_owned())
 }
 
-/// A centred illustration, message and optional action, for empty pages.
+/// A centred illustration, message and optional action, sized to its content.
 pub fn empty_state(
     k: &Kit,
     key: &str,
     glyph: &'static Icon,
-    title: &str,
-    body: &str,
+    title: impl Into<String>,
+    body: impl Into<String>,
     action: Option<El>,
 ) -> El {
-    col()
+    let body = body.into();
+    let mut state = col()
         .key(key.to_owned())
         .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .gap(FLACORA.spacing.inline)
-        .padding(FLACORA.spacing.inset)
+        .gap(LAYOUT.spacing.inline)
+        .padding(LAYOUT.spacing.inset)
         .center()
         .child(
-            icon(glyph, FLACORA.page.empty_icon)
+            icon(glyph, LAYOUT.page.empty_icon)
                 .color(k.c.icon_base)
                 .a11y_hidden(),
         )
         .child(
-            text(title.to_owned())
+            text(title.into())
                 .role("heading")
                 .level(3)
                 .font(k.subheading)
                 .color(k.c.text_strong)
                 .wrap()
                 .align(rune::Align::Center),
-        )
-        .child(
-            text(body.to_owned())
+        );
+    if !body.is_empty() {
+        state = state.child(
+            text(body)
                 .font(k.ty.small)
                 .color(k.c.text_muted)
-                .max_w(FLACORA.page.empty_text_width)
+                .max_w(LAYOUT.page.empty_text_width)
                 .wrap()
                 .align(rune::Align::Center),
-        )
-        .children(action)
+        );
+    }
+    state.children(action)
+}
+
+/// An [`empty_state`] that fills the rest of its page, its content centred in it.
+pub fn empty_page(
+    k: &Kit,
+    key: &str,
+    glyph: &'static Icon,
+    title: impl Into<String>,
+    body: impl Into<String>,
+    action: Option<El>,
+) -> El {
+    // `grow` also lets it shrink, so the page's scroll keeps it to the space left.
+    empty_state(k, key, glyph, title, body, action).grow(1.0).min_h(0.0)
 }
 
 pub fn inline_link(k: &Kit, key: String, label: String) -> El {
@@ -438,8 +447,128 @@ pub fn inline_link(k: &Kit, key: String, label: String) -> El {
         .cursor(rune::Cursor::Pointer)
         .hover(k.c.hover)
         .focus_ring(
-            super::theme::FOCUS_RING_WIDTH,
-            super::theme::FOCUS_RING_OFFSET,
+            LAYOUT.focus.width,
+            LAYOUT.focus.offset,
             k.c.border_focus,
         )
+}
+
+/// One section of an [`Accordion`]: a title that toggles its content.
+pub struct AccordionItem {
+    title: String,
+    expanded: bool,
+    disabled: bool,
+    content: Vec<El>,
+    toggle: Option<Box<dyn FnOnce(El) -> El>>,
+}
+
+impl AccordionItem {
+    pub fn new(title: impl Into<String>) -> Self {
+        Self { title: title.into(), expanded: false, disabled: false, content: Vec::new(), toggle: None }
+    }
+    pub fn expanded(mut self, expanded: bool) -> Self {
+        self.expanded = expanded;
+        self
+    }
+    pub fn disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+    pub fn child(mut self, child: El) -> Self {
+        self.content.push(child);
+        self
+    }
+    pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.toggle = Some(Box::new(move |trigger: El| trigger.on_press(f)));
+        self
+    }
+    pub fn on_toggle_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.toggle = Some(Box::new(move |trigger: El| trigger.on_press_tx(f)));
+        self
+    }
+}
+
+/// Stacked sections in one bordered frame, divided by rules, each opening below its title.
+#[derive(Default)]
+pub struct Accordion {
+    items: Vec<AccordionItem>,
+    width: Option<f32>,
+}
+
+impl Accordion {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn item(mut self, item: AccordionItem) -> Self {
+        self.items.push(item);
+        self
+    }
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+    pub fn build(self, k: &Kit) -> El {
+        let radius = k.radius.md;
+        let count = self.items.len();
+        let mut frame = col()
+            .role("group")
+            .radius(radius)
+            .border(LAYOUT.border.normal, k.c.border_base)
+            .items_stretch();
+        frame = match self.width {
+            Some(width) => frame.w(width),
+            None => frame.w_full(),
+        };
+        for (i, item) in self.items.into_iter().enumerate() {
+            let (first, last) = (i == 0, i + 1 == count);
+            // The trigger's hover fill follows the frame's rounded corners at its ends.
+            let top = if first { radius } else { 0.0 };
+            let bottom = if last && !item.expanded { radius } else { 0.0 };
+            let enabled = !item.disabled && item.toggle.is_some();
+            let ink = if item.disabled { k.c.text_muted } else { k.c.text_strong };
+            let mut trigger = row()
+                .key("trigger")
+                .role("button")
+                .label(item.title.clone())
+                .expanded(item.expanded)
+                .focusable(enabled)
+                .disabled(!enabled)
+                .w_full()
+                .min_h(LAYOUT.sidebar.row_height + LAYOUT.spacing.small)
+                .px(LAYOUT.spacing.group)
+                .gap(LAYOUT.spacing.inline)
+                .center_y()
+                .corners([top, top, bottom, bottom])
+                .focus_ring(FOCUS_RING_WIDTH, -FOCUS_RING_WIDTH, k.c.border_focus)
+                .child(text(item.title).font(k.ty.ui_medium).color(ink).grow(1.0).min_w(0.0).a11y_hidden())
+                .child(
+                    icon(if item.expanded { &icons::CHEVRON_UP } else { &icons::CHEVRON_DOWN }, LAYOUT.icons.inline)
+                        .color(k.c.text_muted)
+                        .a11y_hidden(),
+                );
+            if enabled {
+                trigger = trigger.cursor(rune::Cursor::Pointer).hover(k.c.hover).press(k.c.pressed);
+                if let Some(toggle) = item.toggle {
+                    trigger = toggle(trigger);
+                }
+            }
+            let mut section = col().key(format!("item{i}")).items_stretch().child(trigger);
+            if !first {
+                section = section.border_sides([LAYOUT.border.normal, 0.0, 0.0, 0.0], k.c.border_base);
+            }
+            if item.expanded {
+                section = section.child(
+                    col()
+                        .key("content")
+                        .role("region")
+                        .px(LAYOUT.spacing.group)
+                        .pb(LAYOUT.spacing.group)
+                        .gap(LAYOUT.spacing.inline)
+                        .children(item.content),
+                );
+            }
+            frame = frame.child(section);
+        }
+        frame
+    }
 }

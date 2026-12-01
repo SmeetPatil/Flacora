@@ -136,7 +136,7 @@ impl Manifest {
 /// Keep the established fallback order for installed downloaders and resolvers.
 /// Other extensions sort by name after these.
 pub fn rank(id: &str) -> usize {
-    ["flacdownloader", "odskyler", "cyan-dl", "lucida", "doubledouble", "monochrome", "odesli", "squigly"]
+    ["flacdownloader", "odskyler", "cyan-dl", "lucida", "doubledouble", "monochrome", "zarz", "odesli", "squigly"]
         .iter()
         .position(|&known| known == id)
         .unwrap_or(usize::MAX)
@@ -348,6 +348,7 @@ pub fn status_url(manifest: &Manifest) -> Option<reqwest::Url> {
         "flacdownloader" => "https://flacdownloader.com/api/qobuz/track?url=https%3A%2F%2Fopen.qobuz.com%2Ftrack%2F342213756",
         "lrc-red" => "https://lrc.red/search.json?q=Never%20Gonna%20Give%20You%20Up%20Rick%20Astley",
         "lrclib" => "https://lrclib.net/api/get?track_name=Never%20Gonna%20Give%20You%20Up&artist_name=Rick%20Astley",
+        "lyricsplus" => "https://lyricsplus.binimum.org/health",
         "monochrome" => "https://tracks.monochrome.st/search/tracks?q=Golden&limit=1",
         "musicbrainz" => "https://musicbrainz.org/ws/2/isrc/USUM71703861?fmt=json",
         "odesli" => "https://song.link/s/1CPZ5BxNNd0n0nF4Orb9JS",

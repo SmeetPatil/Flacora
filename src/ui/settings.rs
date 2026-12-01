@@ -211,7 +211,7 @@ fn layout_preview(output: &std::path::Path, layout: Layout) -> String {
 fn theme_preset_row(s: &App, k: &Kit, dark: bool) -> El {
     let choices = ThemePreset::ALL.into_iter().map(|preset| {
         crate::astryx::theme_option(k, &format!("theme-preset-{}", preset.key()), preset, dark,
-            s.settings.theme_preset == preset, move |s: &mut App| s.set_theme_preset(preset))
+            s.settings.theme_preset == preset, move |s: &mut App, _| s.set_theme_preset(preset))
     });
     col().key("setting-theme-preset").w_full().px(FLACORA.spacing.small).py(FLACORA.settings.preset_padding_y).gap(FLACORA.spacing.label)
         .child(text("Theme").font(k.ty.ui_medium).color(k.c.text_strong))

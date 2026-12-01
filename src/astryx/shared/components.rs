@@ -1,8 +1,11 @@
 //! Astryx adapters own Rune Kit construction and component profiles.
-use super::{Kit, theme::FLACORA};
-use rune::{Color, El, Icon, TextEdit, TextStyle, Tx};
+use super::{Kit, layout::LAYOUT};
+use rune::{Color, El, Icon, PointerPress, TextEdit, TextStyle, Tx};
+use std::ops::RangeInclusive;
 use rune_kit::{ButtonVariant, ControlSize, IconButtonVariant, Placement};
 
+/// An Astryx action button. Pick its profile: `.action()` (32 points, red for Danger),
+/// `.compact()` (28), `.toolbar()` (36); without one it uses the base kit.
 pub struct Button {
     inner: rune_kit::Button,
     profile: ButtonProfile,
@@ -113,12 +116,10 @@ impl IconButton {
         self.inner = self.inner.help(text);
         self
     }
-    #[allow(dead_code)]
     pub fn disabled(mut self, d: bool) -> Self {
         self.disabled = d;
         self
     }
-    #[allow(dead_code)]
     pub fn expanded(mut self, on: bool) -> Self {
         self.expanded = Some(on);
         self
@@ -159,6 +160,22 @@ impl TextInput {
     }
     pub fn placeholder(mut self, p: impl Into<String>) -> Self {
         self.inner = self.inner.placeholder(p);
+        self
+    }
+    pub fn label(mut self, l: impl Into<String>) -> Self {
+        self.inner = self.inner.label(l);
+        self
+    }
+    pub fn read_only(mut self, on: bool) -> Self {
+        self.inner = self.inner.read_only(on);
+        self
+    }
+    pub fn disabled(mut self, d: bool) -> Self {
+        self.inner = self.inner.disabled(d);
+        self
+    }
+    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.inner = self.inner.on_change(f);
         self
     }
     pub fn large(mut self) -> Self {
@@ -216,7 +233,7 @@ impl SegmentedControl {
     pub fn build(self, k: &Kit, key: &str) -> El {
         rune::row()
             .key(format!("{key}-track"))
-            .padding(FLACORA.spacing.small)
+            .padding(LAYOUT.spacing.small)
             .radius(k.radius.md)
             .fill(k.c.layer_01)
             .child(
@@ -224,7 +241,7 @@ impl SegmentedControl {
                     .fit()
                     .build(&k.segmented)
                     .grow(1.0)
-                    .max_w(FLACORA.page.segmented_max_width)
+                    .max_w(LAYOUT.page.segmented_max_width)
                     .key(key.to_owned()),
             )
     }
@@ -260,6 +277,11 @@ impl Spinner {
     }
     pub fn size(mut self, s: f32) -> Self {
         self.inner = self.inner.size(s);
+        self
+    }
+    /// The dots' ink, for a spinner over a picture or video.
+    pub fn color(mut self, c: Color) -> Self {
+        self.inner = self.inner.color(c);
         self
     }
     pub fn build(self, k: &Kit) -> El {
@@ -316,16 +338,16 @@ impl Sidebar {
     }
     pub fn build(self, k: &Kit) -> El {
         let header_top = if cfg!(target_os = "macos") {
-            FLACORA.sidebar.header_padding_top_macos
+            LAYOUT.sidebar.header_padding_top_macos
         } else {
-            FLACORA.sidebar.header_padding
+            LAYOUT.sidebar.header_padding
         };
         self.inner
-            .inset(FLACORA.sidebar.inset)
-            .header_padding(header_top, FLACORA.sidebar.header_padding)
-            .row_gap(FLACORA.sidebar.row_gap)
+            .inset(LAYOUT.sidebar.inset)
+            .header_padding(header_top, LAYOUT.sidebar.header_padding)
+            .row_gap(LAYOUT.sidebar.row_gap)
             .build(k)
-            .w(FLACORA.sidebar.width)
+            .w(LAYOUT.sidebar.width)
             .fill(k.c.bg_base)
     }
 }
@@ -361,7 +383,7 @@ impl SidebarRow {
     pub fn build(self, k: &Kit) -> El {
         let el = self
             .inner
-            .height(FLACORA.sidebar.row_height)
+            .height(LAYOUT.sidebar.row_height)
             .title_style(if self.selected {
                 k.ty.body_medium
             } else {
@@ -384,6 +406,10 @@ impl Menu {
         Self {
             inner: rune_kit::Menu::new(key),
         }
+    }
+    pub fn label(mut self, l: impl Into<String>) -> Self {
+        self.inner = self.inner.label(l);
+        self
     }
     pub fn trigger(mut self, t: El) -> Self {
         self.inner = self.inner.trigger(t);
@@ -427,6 +453,14 @@ impl MenuItem {
         self.inner = self.inner.icon(i);
         self
     }
+    pub fn key(mut self, k: impl Into<String>) -> Self {
+        self.inner = self.inner.key(k);
+        self
+    }
+    pub fn disabled(mut self, d: bool) -> Self {
+        self.inner = self.inner.disabled(d);
+        self
+    }
     pub fn danger(mut self, on: bool) -> Self {
         self.inner = self.inner.danger(on);
         self
@@ -464,4 +498,233 @@ enum ButtonProfile {
     Action,
     Compact,
     Toolbar,
+}
+
+impl Default for Spinner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Default for Sidebar {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Default for ToastRegion {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A multi-line field.
+pub struct TextArea {
+    inner: rune_kit::TextArea,
+}
+
+impl TextArea {
+    pub fn new(edit: &TextEdit) -> Self {
+        Self { inner: rune_kit::TextArea::new(edit) }
+    }
+    /// Text on the page, without the field's frame: a selectable log, say.
+    pub fn plain(mut self) -> Self {
+        self.inner = self.inner.plain();
+        self
+    }
+    pub fn label(mut self, l: impl Into<String>) -> Self {
+        self.inner = self.inner.label(l);
+        self
+    }
+    pub fn placeholder(mut self, p: impl Into<String>) -> Self {
+        self.inner = self.inner.placeholder(p);
+        self
+    }
+    pub fn width(mut self, w: Option<f32>) -> Self {
+        self.inner = self.inner.width(w);
+        self
+    }
+    pub fn max_height(mut self, h: f32) -> Self {
+        self.inner = self.inner.max_height(h);
+        self
+    }
+    pub fn rows(mut self, n: usize) -> Self {
+        self.inner = self.inner.rows(n);
+        self
+    }
+    pub fn scroll_bar(mut self, on: bool) -> Self {
+        self.inner = self.inner.scroll_bar(on);
+        self
+    }
+    pub fn read_only(mut self, on: bool) -> Self {
+        self.inner = self.inner.read_only(on);
+        self
+    }
+    pub fn disabled(mut self, d: bool) -> Self {
+        self.inner = self.inner.disabled(d);
+        self
+    }
+    pub fn on_edit<S: 'static>(mut self, f: impl for<'a> Fn(&'a mut S) -> &'a mut TextEdit + 'static) -> Self {
+        self.inner = self.inner.on_edit(f);
+        self
+    }
+    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.inner = self.inner.on_change(f);
+        self
+    }
+    pub fn build(self, k: &Kit) -> El {
+        self.inner.build(k)
+    }
+}
+
+/// A horizontal slider.
+pub struct Slider {
+    inner: rune_kit::Slider,
+}
+
+impl Slider {
+    pub fn new(key: impl Into<String>, value: f32) -> Self {
+        Self { inner: rune_kit::Slider::new(key, value) }
+    }
+    pub fn range(mut self, r: RangeInclusive<f32>) -> Self {
+        self.inner = self.inner.range(r);
+        self
+    }
+    pub fn step(mut self, s: f32) -> Self {
+        self.inner = self.inner.step(s);
+        self
+    }
+    pub fn label(mut self, l: impl Into<String>) -> Self {
+        self.inner = self.inner.label(l);
+        self
+    }
+    /// The label stays the accessible name but isn't drawn.
+    pub fn hide_label(mut self) -> Self {
+        self.inner = self.inner.hide_label();
+        self
+    }
+    pub fn width(mut self, w: f32) -> Self {
+        self.inner = self.inner.width(w);
+        self
+    }
+    pub fn disabled(mut self, d: bool) -> Self {
+        self.inner = self.inner.disabled(d);
+        self
+    }
+    /// `f(state, value, done)`: `done` once the drag or key press ends.
+    pub fn on_change<S: 'static>(mut self, f: impl Fn(&mut S, f32, bool) + 'static) -> Self {
+        self.inner = self.inner.on_change(f);
+        self
+    }
+    pub fn build(self, k: &Kit) -> El {
+        self.inner.build(k)
+    }
+}
+
+/// The zoom and pan of one [`Stage`].
+pub type StageZoom = rune_kit::StageZoom;
+
+/// Content of `natural` pixels on a stage that zooms and pans, with zoom in, zoom out and fit
+/// buttons.
+pub struct Stage<S> {
+    inner: rune_kit::Stage<S>,
+    backdrop: Option<Color>,
+}
+
+impl<S: 'static> Stage<S> {
+    pub fn new(
+        lens: impl for<'a> Fn(&'a mut S) -> &'a mut StageZoom + 'static,
+        natural: [f32; 2],
+        content: El,
+    ) -> Self {
+        Self { inner: rune_kit::Stage::new(lens, natural, content), backdrop: None }
+    }
+    /// Content smaller than the stage grows to it.
+    pub fn grows(mut self, on: bool) -> Self {
+        self.inner = self.inner.grows(on);
+        self
+    }
+    pub fn icons(mut self, zoom_in: &'static Icon, zoom_out: &'static Icon, fit: &'static Icon) -> Self {
+        self.inner = self.inner.icons(zoom_in, zoom_out, fit);
+        self
+    }
+    pub fn labels(mut self, zoom_in: String, zoom_out: String, fit: String, group: String) -> Self {
+        self.inner = self.inner.labels(zoom_in, zoom_out, fit, group);
+        self
+    }
+    /// The stage's fill behind the content, black for media.
+    pub fn backdrop(mut self, color: Color) -> Self {
+        self.backdrop = Some(color);
+        self
+    }
+    pub fn build(self, zoom: &StageZoom, k: &Kit, size: [f32; 2]) -> El {
+        match self.backdrop {
+            Some(color) => {
+                let mut kit = rune_kit::Kit::clone(k);
+                kit.c.layer_01 = color;
+                self.inner.build(zoom, &kit, size)
+            }
+            None => self.inner.build(zoom, k, size),
+        }
+    }
+}
+
+/// The compact tooltip every `El::help` shows.
+pub fn help_look(k: &Kit) -> rune::HelpLook {
+    rune_kit::TooltipStyle::from_kit(k, rune_kit::TooltipAppearance::Compact).help_look()
+}
+
+/// A [`Menu`] opened at the pointer by a secondary press on `trigger`; `point` is where, while
+/// it is open.
+pub fn context_menu(key: impl Into<String>, trigger: El, point: Option<PointerPress>) -> Menu {
+    Menu { inner: rune_kit::context_menu(key, trigger, point) }
+}
+
+/// A checkbox: a 16-point square with 4-point corners, filled with the accent while checked or
+/// mixed, its label and description beside it.
+pub struct Checkbox {
+    inner: rune_kit::Checkbox,
+}
+
+impl Checkbox {
+    pub fn new(checked: bool) -> Self {
+        Self { inner: rune_kit::Checkbox::new(checked) }
+    }
+    pub fn label(mut self, l: impl Into<String>) -> Self {
+        self.inner = self.inner.label(l);
+        self
+    }
+    /// The label stays the accessible name but isn't drawn.
+    pub fn hide_label(mut self) -> Self {
+        self.inner = self.inner.hide_label();
+        self
+    }
+    pub fn description(mut self, d: impl Into<String>) -> Self {
+        self.inner = self.inner.description(d);
+        self
+    }
+    /// Neither checked nor unchecked: a "select all" over a partial selection.
+    pub fn indeterminate(mut self, on: bool) -> Self {
+        self.inner = self.inner.indeterminate(on);
+        self
+    }
+    pub fn on_toggle<S: 'static>(mut self, f: impl Fn(&mut S) + 'static) -> Self {
+        self.inner = self.inner.on_toggle(f);
+        self
+    }
+    pub fn on_toggle_tx<S: 'static>(mut self, f: impl Fn(&mut S, &mut Tx) + 'static) -> Self {
+        self.inner = self.inner.on_toggle_tx(f);
+        self
+    }
+    pub fn build(self, k: &Kit) -> El {
+        self.inner.build(&k.checks)
+    }
+}
+
+/// A select in the field look, as tall as the other controls: chain Rune Kit's [`Select`]
+/// options on the result.
+///
+/// [`Select`]: rune_kit::Select
+pub fn select<S: AsRef<str>>(key: impl Into<String>, options: &[S]) -> rune_kit::Select {
+    rune_kit::Select::new(key, options).appearance(rune_kit::SelectAppearance::Field)
 }

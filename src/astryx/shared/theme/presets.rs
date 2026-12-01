@@ -1,58 +1,59 @@
-//! Theme assets from astryx-rune 8102215, based on Astryx a8001d84.
+//! Theme assets from astryx-rune 8102215, based on Astryx a8001d84 (as Flacora ships them).
 
-use super::super::ThemePreset;
 use rune::{Color, Family, Theme};
 use rune_kit::{Kit, Radius, StateColors, Type};
 
+use super::super::ThemePreset;
+
+macro_rules! asset {
+    ($path:literal) => {
+        include_bytes!(concat!("../assets/", $path))
+    };
+}
+
+/// Figtree and the faces the colour presets use.
 pub const FONTS: &[&[u8]] = &[
-    include_bytes!("../../../assets/Figtree.ttf"),
-    include_bytes!("../../../assets/themes/fonts/albertsans/AlbertSans[wght].ttf"),
-    include_bytes!("../../../assets/themes/fonts/dmsans/DMSans[opsz,wght].ttf"),
-    include_bytes!("../../../assets/themes/fonts/fraunces/Fraunces[SOFT,WONK,opsz,wght].ttf"),
-    include_bytes!("../../../assets/themes/fonts/fustat/Fustat[wght].ttf"),
-    include_bytes!("../../../assets/themes/fonts/montserrat/Montserrat[wght].ttf"),
-    include_bytes!("../../../assets/themes/fonts/outfit/Outfit[wght].ttf"),
-    include_bytes!("../../../assets/themes/fonts/playwriteustrad/PlaywriteUSTrad[wght].ttf"),
-    include_bytes!("../../../assets/themes/fonts/poppins/Poppins-Regular.ttf"),
-    include_bytes!("../../../assets/themes/fonts/poppins/Poppins-Medium.ttf"),
-    include_bytes!("../../../assets/themes/fonts/poppins/Poppins-SemiBold.ttf"),
-    include_bytes!("../../../assets/themes/fonts/poppins/Poppins-Bold.ttf"),
+    asset!("Figtree.ttf"),
+    asset!("themes/fonts/albertsans/AlbertSans[wght].ttf"),
+    asset!("themes/fonts/dmsans/DMSans[opsz,wght].ttf"),
+    asset!("themes/fonts/fraunces/Fraunces[SOFT,WONK,opsz,wght].ttf"),
+    asset!("themes/fonts/fustat/Fustat[wght].ttf"),
+    asset!("themes/fonts/montserrat/Montserrat[wght].ttf"),
+    asset!("themes/fonts/outfit/Outfit[wght].ttf"),
+    asset!("themes/fonts/playwriteustrad/PlaywriteUSTrad[wght].ttf"),
+    asset!("themes/fonts/poppins/Poppins-Regular.ttf"),
+    asset!("themes/fonts/poppins/Poppins-Medium.ttf"),
+    asset!("themes/fonts/poppins/Poppins-SemiBold.ttf"),
+    asset!("themes/fonts/poppins/Poppins-Bold.ttf"),
 ];
 
+/// The family every preset without its own uses.
+pub const FAMILY: &str = "Figtree";
+
+/// The body and heading families of `preset`.
+pub fn families(preset: ThemePreset) -> (&'static str, &'static str) {
+    match preset {
+        ThemePreset::Neutral => (FAMILY, FAMILY),
+        ThemePreset::Butter => ("Outfit", "Outfit"),
+        ThemePreset::Chocolate => ("Albert Sans", "Fraunces"),
+        ThemePreset::Gothic => ("Fustat", "Fustat"),
+        ThemePreset::Matcha => ("DM Sans", "Playwrite US Trad"),
+        ThemePreset::Stone => (FAMILY, "Montserrat"),
+        ThemePreset::Y2k => ("Poppins", "Poppins"),
+    }
+}
+
 pub(super) fn load(preset: ThemePreset, dark: bool) -> Option<(Theme, Family, Family)> {
-    let (raw, body, heading) = match preset {
+    let raw = match preset {
         ThemePreset::Neutral => return None,
-        ThemePreset::Butter => (
-            include_str!("../../../assets/themes/butter.json"),
-            "Outfit",
-            "Outfit",
-        ),
-        ThemePreset::Chocolate => (
-            include_str!("../../../assets/themes/chocolate.json"),
-            "Albert Sans",
-            "Fraunces",
-        ),
-        ThemePreset::Gothic => (
-            include_str!("../../../assets/themes/gothic.json"),
-            "Fustat",
-            "Fustat",
-        ),
-        ThemePreset::Matcha => (
-            include_str!("../../../assets/themes/matcha.json"),
-            "DM Sans",
-            "Playwrite US Trad",
-        ),
-        ThemePreset::Stone => (
-            include_str!("../../../assets/themes/stone.json"),
-            "Figtree",
-            "Montserrat",
-        ),
-        ThemePreset::Y2k => (
-            include_str!("../../../assets/themes/y2k.json"),
-            "Poppins",
-            "Poppins",
-        ),
+        ThemePreset::Butter => include_str!("../assets/themes/butter.json"),
+        ThemePreset::Chocolate => include_str!("../assets/themes/chocolate.json"),
+        ThemePreset::Gothic => include_str!("../assets/themes/gothic.json"),
+        ThemePreset::Matcha => include_str!("../assets/themes/matcha.json"),
+        ThemePreset::Stone => include_str!("../assets/themes/stone.json"),
+        ThemePreset::Y2k => include_str!("../assets/themes/y2k.json"),
     };
+    let (body, heading) = families(preset);
     let tokens = Theme::from_json(raw, dark).expect("embedded Astryx theme");
     Some((tokens, Family::Named(body), Family::Named(heading)))
 }
@@ -166,7 +167,7 @@ pub(super) fn apply(tokens: &Theme, kit: &mut Kit, dark: bool) {
     };
 }
 
-// Flacora uses the same status ink on plain surfaces and within status panels.
+/// The same status ink reads on plain surfaces and within status panels.
 fn status_background(surface: Color, muted: Color, ink: Color) -> Color {
     let background = surface.mix(muted, muted.a).alpha(super::tokens::OPAQUE);
     let (bg, fg) = (background.luminance() + 0.05, ink.luminance() + 0.05);

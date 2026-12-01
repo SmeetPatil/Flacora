@@ -33,6 +33,12 @@ fn every_fixture_manifest_has_a_status_source() {
 }
 
 #[test]
+fn lyricsplus_checks_the_json_health_endpoint() {
+    let manifest = crate::fixtures::manifest("lyricsplus");
+    assert_eq!(status_url(&manifest).unwrap().as_str(), "https://lyricsplus.binimum.org/health");
+}
+
+#[test]
 fn third_party_status_endpoints_use_https_and_can_override_the_domain() {
     let mut data: serde_json::Value = serde_json::from_str(MANIFEST).unwrap();
     data["id"] = "third-party".into();

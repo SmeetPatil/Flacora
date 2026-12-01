@@ -2,7 +2,7 @@
   {
     "id": "amazon-web",
     "name": "Amazon Music Web",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "kind": "metadata",
     "description": "music.amazon.com",
     "services": [
@@ -28,6 +28,31 @@
       "music.amazon.co.uk",
       "music.amazon.de",
       "music.amazon.co.jp"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1400",
+        "choices": [
+          {
+            "value": "500",
+            "label": "500 px"
+          },
+          {
+            "value": "1000",
+            "label": "1000 px"
+          },
+          {
+            "value": "1400",
+            "label": "1400 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
     ]
   },
   {
@@ -102,7 +127,7 @@
   {
     "id": "deezer-web",
     "name": "Deezer Web",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "kind": "metadata",
     "description": "deezer.com",
     "services": [
@@ -125,6 +150,31 @@
     "writes_tags": true,
     "hosts": [
       "deezer.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1400",
+        "choices": [
+          {
+            "value": "500",
+            "label": "500 px"
+          },
+          {
+            "value": "1000",
+            "label": "1000 px"
+          },
+          {
+            "value": "1400",
+            "label": "1400 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
     ]
   },
   {
@@ -573,7 +623,7 @@
   {
     "id": "qobuz-web",
     "name": "Qobuz Web",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "kind": "metadata",
     "description": "qobuz.com",
     "services": [
@@ -596,12 +646,33 @@
     "writes_tags": true,
     "hosts": [
       "qobuz.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1400",
+        "choices": [
+          {
+            "value": "600",
+            "label": "600 px"
+          },
+          {
+            "value": "1400",
+            "label": "1400 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
     ]
   },
   {
     "id": "spotify-web",
     "name": "Spotify Web",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "kind": "metadata",
     "description": "open.spotify.com",
     "services": [
@@ -627,6 +698,31 @@
     ],
     "hosts": [
       "open.spotify.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1000",
+        "choices": [
+          {
+            "value": "300",
+            "label": "300 px"
+          },
+          {
+            "value": "640",
+            "label": "640 px"
+          },
+          {
+            "value": "1000",
+            "label": "~1000 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
     ]
   },
   {
@@ -673,7 +769,7 @@
   {
     "id": "tidal-web",
     "name": "Tidal Web",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "kind": "metadata",
     "description": "tidal.com",
     "services": [
@@ -696,6 +792,31 @@
     "writes_tags": true,
     "hosts": [
       "tidal.com"
+    ],
+    "options": [
+      {
+        "key": "cover-size",
+        "label": "Cover Art Size",
+        "default": "1280",
+        "choices": [
+          {
+            "value": "320",
+            "label": "320 px"
+          },
+          {
+            "value": "640",
+            "label": "640 px"
+          },
+          {
+            "value": "1280",
+            "label": "1280 px"
+          }
+        ],
+        "args": [
+          "--cover-size",
+          "{value}"
+        ]
+      }
     ]
   },
   {

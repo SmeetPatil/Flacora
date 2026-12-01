@@ -87,7 +87,7 @@ fn pages_stay_centered_and_bounded_when_the_window_resizes() {
         rt.frame(0.0);
         rt.frame(0.6);
         let ([pane_x, _, pane_width, _], _) = rt.presented("content").unwrap();
-        let expected = pane_width.min(theme::PAGE_CONTENT_MAX_WIDTH + 2.0 * theme::PAGE_INSET);
+        let expected = pane_width.min(crate::astryx::layout::PAGE_CONTENT_MAX_WIDTH + 2.0 * crate::astryx::layout::PAGE_INSET);
         for (navigation, page, component) in [
             ("nav-downloads", "downloads-page", "composer"),
             ("nav-catalog", "catalog-page", "catalog-empty"),
@@ -102,8 +102,8 @@ fn pages_stay_centered_and_bounded_when_the_window_resizes() {
             assert!((width - expected).abs() < 1.0, "{page} at {size:?}: {width}");
             assert!((x + width / 2.0 - pane_x - pane_width / 2.0).abs() < 1.0, "{page} is centered");
             assert!((height - size.1).abs() < 1.0, "{page} uses the available height");
-            assert!((component_x - x - theme::PAGE_INSET).abs() < 1.0, "{component} horizontal inset");
-            assert!((component_width - (expected - 2.0 * theme::PAGE_INSET)).abs() < 1.0, "{component} width");
+            assert!((component_x - x - crate::astryx::layout::PAGE_INSET).abs() < 1.0, "{component} horizontal inset");
+            assert!((component_width - (expected - 2.0 * crate::astryx::layout::PAGE_INSET)).abs() < 1.0, "{component} width");
         }
     }
 }

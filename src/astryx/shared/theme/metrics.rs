@@ -1,5 +1,5 @@
-//! Astryx component geometry, preserving Flacora's existing control sizes.
-//! App-only badges, spinners, artwork and layout live in `flacora_metrics`.
+//! Astryx component geometry: 32-point controls, 28 compact, 36 for toolbars.
+//! App layout sizes (page insets, badges, artwork) stay in each app.
 use rune::{Color, Family, Shadow, TextStyle};
 use rune_kit::{
     ButtonMetrics, DialogMetrics, FieldMetrics, IconButtonMetrics, Kit, MenuMetrics,
@@ -8,7 +8,11 @@ use rune_kit::{
 
 pub(super) const CONTROL_HEIGHT: f32 = 32.0;
 pub(super) const COMPACT_HEIGHT: f32 = 28.0;
-pub(super) const TOOLBAR_HEIGHT: f32 = 36.0;
+pub(super) const LARGE_HEIGHT: f32 = 36.0;
+/// Toolbar and catalog actions share the large field height.
+pub(super) const TOOLBAR_HEIGHT: f32 = LARGE_HEIGHT;
+/// Inline links and theme options.
+const INLINE_HEIGHT: f32 = 30.0;
 
 /// Resolve metrics after the preset's radius, typography and palette are installed.
 pub(super) fn apply(k: &mut Kit, dialog_radius: f32, dialog_title: TextStyle) {
@@ -16,7 +20,7 @@ pub(super) fn apply(k: &mut Kit, dialog_radius: f32, dialog_title: TextStyle) {
     k.metrics.icon_button = Some(IconButtonMetrics::kit(k));
     k.metrics.field = Some(FieldMetrics {
         height: CONTROL_HEIGHT,
-        large_height: TOOLBAR_HEIGHT,
+        large_height: LARGE_HEIGHT,
         ..FieldMetrics::kit(k)
     });
     k.metrics.segmented = Some(SegmentedMetrics::kit(k));
@@ -62,7 +66,7 @@ pub(super) fn switch_off(k: &Kit) -> Box<Kit> {
     profile
 }
 
-/// Wrapping extension choices retain their 28 px pills inside a 4 px groove.
+/// Wrapping choices keep their 28-point pills inside a 4-point groove.
 pub(super) fn default_picker(k: &Kit) -> Box<Kit> {
     let mut profile = Box::new(k.clone());
     profile.metrics.segmented = Some(SegmentedMetrics {
@@ -75,9 +79,9 @@ pub(super) fn default_picker(k: &Kit) -> Box<Kit> {
     profile
 }
 
-/// Shared frame for theme choices and the sidebar's inline links.
+/// Inline links and theme options: 30 points tall with a tighter inset.
 pub(super) fn inline_controls(k: &Kit) -> Box<Kit> {
-    let mut profile = buttons(k, 30.0, false);
+    let mut profile = buttons(k, INLINE_HEIGHT, false);
     profile
         .metrics
         .button
