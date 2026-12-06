@@ -147,9 +147,12 @@ impl Theme {
 
 pub use crate::astryx::ThemePreset;
 
+pub const DEFAULT_MAX_CONCURRENT_JOBS: usize = 1;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub output: PathBuf,
+    pub helpers: HelperPaths,
     pub layout: crate::output::Layout,
     pub auto_tag: bool,
     pub max_concurrent_jobs: usize,
@@ -164,8 +167,8 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Settings {
-            output: default_output(), layout: crate::output::Layout::default(), auto_tag: false,
-            max_concurrent_jobs: 1, theme: Theme::System,
+            output: default_output(), helpers: HelperPaths::default(), layout: crate::output::Layout::default(), auto_tag: false,
+            max_concurrent_jobs: DEFAULT_MAX_CONCURRENT_JOBS, theme: Theme::System,
             theme_preset: ThemePreset::default(), preferred: BTreeMap::new(), options: BTreeMap::new(),
         }
     }
@@ -192,19 +195,24 @@ pub fn load_settings(paths: &Paths) -> Settings {
             .map(|o| o.iter().filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned()))).collect())
             .unwrap_or_default()
     };
-    Settings {
-        output: json["output"]
+    let path = |value: &serde_json::Value| {
+        value
             .as_str()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .filter(|s| !s.trim().is_empty())
             .map(PathBuf::from)
-            .unwrap_or_else(default_output),
+    };
+    Settings {
+        output: json["output"].as_str().map(str::trim).filter(|s| !s.is_empty()).map(PathBuf::from).unwrap_or_else(default_output),
+        helpers: HelperPaths {
+            ffmpeg_dir: path(&json["ffmpeg_dir"]),
+            browser_executable: path(&json["cloakbrowser_executable"]),
+        },
         layout: serde_json::from_value(json["layout"].clone()).unwrap_or_default(),
         auto_tag: json["auto_tag"].as_bool().unwrap_or_default(),
         max_concurrent_jobs: json["max_concurrent_jobs"]
             .as_u64()
             .map(|n| (n as usize).clamp(1, 4))
-            .unwrap_or(1),
+            .unwrap_or(DEFAULT_MAX_CONCURRENT_JOBS),
         theme: Theme::ALL.into_iter().find(|t| json["theme"].as_str() == Some(t.key())).unwrap_or_default(),
         theme_preset: ThemePreset::ALL.into_iter().find(|t| json["theme_preset"].as_str() == Some(t.key())).unwrap_or_default(),
         preferred: map("preferred"),
@@ -217,6 +225,8 @@ pub fn save_settings(paths: &Paths, settings: &Settings) -> Result<(), String> {
         fs::create_dir_all(&paths.root).map_err(|e| e.to_string())?;
         let json = serde_json::json!({
             "output": settings.output.to_string_lossy(),
+            "ffmpeg_dir": settings.helpers.ffmpeg_dir.as_ref().map(|path| path.to_string_lossy()),
+            "cloakbrowser_executable": settings.helpers.browser_executable.as_ref().map(|path| path.to_string_lossy()),
             "layout": settings.layout,
             "auto_tag": settings.auto_tag,
             "max_concurrent_jobs": settings.max_concurrent_jobs.clamp(1, 4),
@@ -254,6 +264,40 @@ pub struct Tools {
     pub browser: Option<String>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct HelperPaths {
+    pub ffmpeg_dir: Option<PathBuf>,
+    pub browser_executable: Option<PathBuf>,
+}
+
+impl HelperPaths {
+    pub fn command_env(&self, paths: &Paths, manifest: &Manifest, fill: &extensions::Fill) -> Vec<(String, String)> {
+        let mut env = extensions::command_env(manifest, fill);
+        if manifest.requires.iter().any(|required| required == "ffmpeg") {
+            let home = std::path::absolute(&paths.root).unwrap_or_else(|_| paths.root.clone());
+            set_env(&mut env, "FLACORA_HOME", home.to_string_lossy().into_owned());
+            if let Some(dir) = &self.ffmpeg_dir {
+                let path = env.iter().find(|(key, _)| key.eq_ignore_ascii_case("PATH"))
+                    .map(|(_, value)| value.into())
+                    .or_else(|| std::env::var_os("PATH"))
+                    .unwrap_or_default();
+                if let Ok(path) = std::env::join_paths(std::iter::once(dir.clone()).chain(std::env::split_paths(&path))) {
+                    set_env(&mut env, "PATH", path.to_string_lossy().into_owned());
+                }
+            }
+        }
+        if manifest.browser && let Some(executable) = &self.browser_executable {
+            set_env(&mut env, "CLOAKBROWSER_EXECUTABLE", executable.to_string_lossy().into_owned());
+        }
+        env
+    }
+}
+
+fn set_env(env: &mut Vec<(String, String)>, key: &str, value: String) {
+    env.retain(|(name, _)| !name.eq_ignore_ascii_case(key));
+    env.push((key.into(), value));
+}
+
 pub const CAN_DOWNLOAD_FFMPEG: bool = cfg!(any(
     all(windows, target_arch = "x86_64"),
     all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")),
@@ -268,25 +312,64 @@ const CLOAKBROWSER_EXECUTABLE: &str = if cfg!(windows) {
     "chrome"
 };
 
-pub fn tools(paths: &Paths) -> Tools {
-    let ffmpeg = find_ffmpeg(&paths.root)
+const FFMPEG: &str = if cfg!(windows) { "ffmpeg.exe" } else { "ffmpeg" };
+const FFPROBE: &str = if cfg!(windows) { "ffprobe.exe" } else { "ffprobe" };
+
+pub fn select_ffmpeg_dir(path: &Path) -> Result<PathBuf, String> {
+    let path = std::path::absolute(path).map_err(|error| format!("Could not resolve the FFmpeg folder: {error}"))?;
+    let dir = [path.clone(), path.join("bin")].into_iter().find(|dir| has_ffmpeg_pair(dir))
+        .ok_or_else(|| format!("Choose a folder containing both {FFMPEG} and {FFPROBE}."))?;
+    std::env::join_paths([&dir]).map_err(|error| format!("Could not use the FFmpeg folder in PATH: {error}"))?;
+    Ok(dir)
+}
+
+pub fn select_browser_executable(path: &Path) -> Result<PathBuf, String> {
+    let mut path = std::path::absolute(path).map_err(|error| format!("Could not resolve the CloakBrowser file: {error}"))?;
+    if cfg!(target_os = "macos") && path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("app")) {
+        path = path.join("Contents/MacOS/Chromium");
+    }
+    if !is_helper_executable(&path) || cfg!(windows) && !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("exe")) {
+        return Err("Choose the CloakBrowser executable from an extracted installation.".into());
+    }
+    Ok(path)
+}
+
+fn is_helper_executable(path: &Path) -> bool {
+    path.metadata().is_ok_and(|metadata| {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            if metadata.permissions().mode() & 0o111 == 0 { return false; }
+        }
+        metadata.is_file()
+    })
+}
+
+fn has_ffmpeg_pair(dir: &Path) -> bool {
+    is_helper_executable(&dir.join(FFMPEG)) && is_helper_executable(&dir.join(FFPROBE))
+}
+
+pub fn tools(paths: &Paths, helpers: &HelperPaths) -> Tools {
+    let ffmpeg_program = match &helpers.ffmpeg_dir {
+        Some(dir) => has_ffmpeg_pair(dir).then(|| dir.join(FFMPEG)),
+        None => find_ffmpeg(&paths.root),
+    };
+    let ffmpeg = ffmpeg_program
         .and_then(|program| {
             let mut command = std::process::Command::new(program);
-            #[cfg(windows)]
-            {
-                use std::os::windows::process::CommandExt;
-                command.creation_flags(0x0800_0000);
-            }
+            runner::no_console_window(&mut command);
             command.arg("-version").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output().ok()
         })
         .filter(|o| o.status.success())
         .and_then(|o| ffmpeg_version(&String::from_utf8_lossy(&o.stdout)).map(str::to_owned));
-    let browser = installed_browser(&paths.browser());
+    let browser = match &helpers.browser_executable {
+        Some(executable) => is_helper_executable(executable).then(|| "Custom".into()),
+        None => installed_browser(&paths.browser()),
+    };
     Tools { ffmpeg, browser }
 }
 
 fn find_ffmpeg(root: &Path) -> Option<PathBuf> {
-    let names = if cfg!(windows) { ["ffmpeg.exe", "ffprobe.exe"] } else { ["ffmpeg", "ffprobe"] };
     let path = std::env::var_os("PATH").unwrap_or_default();
     let mut folders: Vec<PathBuf> = std::env::split_paths(&path)
         .filter(|dir| !dir.as_os_str().is_empty())
@@ -308,18 +391,18 @@ fn find_ffmpeg(root: &Path) -> Option<PathBuf> {
         cached.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
         folders.extend(cached);
     }
-    if let Some(dir) = folders.iter().find(|dir| dir.join(names[0]).is_file() && dir.join(names[1]).is_file()) {
-        return std::path::absolute(dir.join(names[0])).ok();
+    if let Some(dir) = folders.iter().find(|dir| has_ffmpeg_pair(dir)) {
+        return std::path::absolute(dir.join(FFMPEG)).ok();
     }
     let find = |name: &str| {
         folders
             .iter()
             .map(|folder| folder.join(name))
-            .find(|file| file.is_file())
+            .find(|file| is_helper_executable(file))
             .and_then(|file| std::path::absolute(file).ok())
     };
-    find(names[1])?;
-    find(names[0])
+    find(FFPROBE)?;
+    find(FFMPEG)
 }
 
 fn ffmpeg_version(output: &str) -> Option<&str> {
@@ -351,11 +434,11 @@ static STATUS_HTTP: LazyLock<Result<Client, reqwest::Error>> = LazyLock::new(|| 
         .build()
 });
 
-pub fn check_status(paths: &Paths, installed: &Installed) -> ExtensionStatus {
+pub fn check_status(paths: &Paths, helpers: &HelperPaths, installed: &Installed) -> ExtensionStatus {
     if installed.manifest.status.is_empty() {
         return check_endpoint(&installed.manifest);
     }
-    match check_services(paths, installed) {
+    match check_services(paths, helpers, installed) {
         Ok(services) => ExtensionStatus::Services(services),
         Err(error) => ExtensionStatus::Unknown(error),
     }
@@ -459,7 +542,7 @@ fn http_status(status: StatusCode) -> ExtensionStatus {
     }
 }
 
-fn check_services(paths: &Paths, installed: &Installed) -> Result<Vec<String>, String> {
+fn check_services(paths: &Paths, helpers: &HelperPaths, installed: &Installed) -> Result<Vec<String>, String> {
     let manifest = &installed.manifest;
     let program = installed.executable().ok_or("No build for this computer")?;
     let (data, browser) = (paths.data(&manifest.id), paths.browser());
@@ -468,7 +551,7 @@ fn check_services(paths: &Paths, installed: &Installed) -> Result<Vec<String>, S
     let spec = runner::Spec {
         program,
         args: extensions::status_args(manifest, &fill),
-        env: extensions::command_env(manifest, &fill),
+        env: helpers.command_env(paths, manifest, &fill),
         cwd: data,
     };
     let (send, events) = channel();

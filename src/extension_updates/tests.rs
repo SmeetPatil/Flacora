@@ -39,7 +39,7 @@ fn rejects_bad_feeds_and_reads_the_complete_bundled_feed() {
         assert!(parse(bytes).is_err());
     }
     let versions = parse(include_bytes!("../fixtures/extension-updates.json")).unwrap();
-    assert_eq!(versions.len(), 22);
+    assert_eq!(versions.len(), 26);
 
     let mixed = parse(
         br#"{"schema_version":1,"extensions":{"odskyler":{"version":"v1.2.3"},"broken":{"version":"not-semver"}}}"#,

@@ -329,8 +329,7 @@ pub fn catalog_results(s: &mut App) {
 pub fn catalog_idle(s: &mut App) {
     *s = app();
     s.page = Page::Catalog;
-    s.installed.extend(["deezer-web", "tidal-web"].map(installed));
-    s.catalog.select_provider("deezer-web".into());
+    s.installed.extend(["deezer-web", "spotify-web", "tidal-web"].map(installed));
 }
 
 pub fn catalog_with_resolver_sources(s: &mut App) {
@@ -380,9 +379,20 @@ pub fn catalog_feed(s: &mut App) {
     }).collect();
 }
 
-pub fn catalog_feed_hidden(s: &mut App) {
-    catalog_feed(s);
-    s.toggle_catalog_home();
+pub fn catalog_spotify_feed(s: &mut App) {
+    catalog_batch(s);
+    s.installed.extend(["apple-web", "ytmusic-web"].map(installed));
+    s.installed.sort_by_key(|extension| extension.manifest.name.to_lowercase());
+    s.catalog.provider = None;
+    s.catalog.input = TextEdit::default();
+    s.catalog.selected.clear();
+    let page = s.catalog.result.as_mut().unwrap();
+    page.title = "Spotify Home".into();
+    page.items.truncate(12);
+    page.sections = vec![crate::catalog::FeedSection {
+        title: "Featured Tracks".into(),
+        urls: page.items.iter().map(|item| item.url.clone()).collect(),
+    }];
 }
 
 pub fn catalog_overflow(s: &mut App) {
@@ -513,6 +523,33 @@ pub fn settings(s: &mut App) {
     s.installed.extend(["lucida", "doubledouble", "squigly"].map(installed));
 }
 
+pub fn settings_default_dropdown(s: &mut App) {
+    settings(s);
+    s.settings.preferred.insert("tidal".into(), "odskyler".into());
+    s.default_picker_open = Some("tidal");
+}
+
+pub fn settings_customized(s: &mut App) {
+    auto_tag_settings(s);
+    s.settings.layout = crate::output::Layout {
+        filename: crate::output::Filename::TitleArtist,
+        folders: crate::output::Folders::ArtistAlbum,
+    };
+    s.settings.theme = Theme::Dark;
+    s.settings.theme_preset = ThemePreset::Stone;
+    s.settings.max_concurrent_jobs = 3;
+    s.settings.preferred.extend([
+        ("qobuz".into(), "doubledouble".into()),
+        ("tidal".into(), "flacdownloader".into()),
+        (crate::app::RESOLVER_KEY.into(), "odesli".into()),
+    ]);
+}
+
+pub fn settings_reset_downloads(s: &mut App) {
+    settings_customized(s);
+    s.confirm_action = Some(crate::app::ConfirmAction::ResetDownloadSettings);
+}
+
 pub fn settings_matcha(s: &mut App) {
     settings(s);
     s.settings.theme = Theme::Light;
@@ -553,6 +590,60 @@ pub fn settings_without_browser(s: &mut App) {
     if let Some(tools) = &mut s.tools {
         tools.browser = None;
     }
+}
+
+pub fn settings_helper_overrides(s: &mut App) {
+    settings(s);
+    s.settings.helpers.ffmpeg_dir = Some(PathBuf::from("C:/Tools/FFmpeg/bin"));
+    s.settings.helpers.browser_executable = Some(PathBuf::from("C:/Tools/CloakBrowser/chrome.exe"));
+    s.tools = Some(Tools { ffmpeg: Some("9.0".into()), browser: Some("Custom".into()) });
+}
+
+pub fn flac_checker_empty(s: &mut App) {
+    *s = app();
+    s.page = Page::FlacChecker;
+}
+
+pub fn flac_checker_dragging(s: &mut App) {
+    flac_checker_empty(s);
+    s.flac_drop_over = true;
+}
+
+pub fn flac_checker_results(s: &mut App) {
+    use crate::flac_checker::{Entry, Report, SPECTROGRAM_BANDS, Spectrogram};
+    flac_checker_empty(s);
+    let spectrum = |limit| {
+        let columns = (0..240).map(|time| std::array::from_fn(|band| {
+            if band >= limit { return 0; }
+            let mix = ((time * 73 + band * 127 + time * band * 11) % 97) as f32;
+            let bass = 218.0 - 141.0 * band as f32 / SPECTROGRAM_BANDS as f32;
+            let beat = if time % 12 < 2 { 18.0 } else { 0.0 };
+            (bass + beat - 0.60 * mix).clamp(0.0, 255.0) as u8
+        })).collect();
+        std::sync::Arc::new(Spectrogram::new(198.0, columns))
+    };
+    let cd = Report {
+        sample_rate: 44_100, bits: 16, channels: 2, md5_verified: true, padded_from: None, cutoff_hz: None,
+        spectrogram: Some(spectrum(SPECTROGRAM_BANDS)),
+    };
+    s.flac_checker.entries = vec![
+        Entry { path: "01 - Golden.flac".into(), result: Some(Ok(cd.clone())) },
+        Entry { path: "02 - How It's Done.flac".into(), result: Some(Ok(Report {
+            cutoff_hz: Some(16_000), spectrogram: Some(spectrum(SPECTROGRAM_BANDS * 16_000 / 22_050)), ..cd.clone()
+        })) },
+        Entry { path: "03 - Takedown.flac".into(), result: Some(Ok(Report { bits: 24, padded_from: Some(16), ..cd })) },
+        Entry { path: "04 - Soda Pop.flac".into(), result: Some(Err("The decoded audio does not match the FLAC MD5 checksum.".into())) },
+    ];
+}
+
+pub fn flac_checker_single_spectrum(s: &mut App) {
+    flac_checker_results(s);
+    s.flac_checker.entries.truncate(1);
+}
+
+pub fn flac_checker_detail(s: &mut App) {
+    flac_checker_results(s);
+    s.flac_checker.open_detail(1, None);
 }
 
 pub fn dropping(s: &mut App) {

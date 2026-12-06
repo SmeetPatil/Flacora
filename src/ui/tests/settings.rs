@@ -130,16 +130,22 @@ fn settings_explains_how_to_get_ffmpeg_when_it_is_missing() {
 }
 
 #[test]
-fn helpers_show_ready_ffmpeg_and_installed_browser_versions() {
-    let mut rt = runtime(fixtures::home);
+fn helpers_show_status_beside_the_name_and_version_below() {
+    let mut rt = runtime_at(fixtures::home, (1080.0, 1240.0));
     tap(&mut rt, "nav-settings");
     let elements = rt.elements();
     for (path, label, version, status) in [
         ("/setting-ffmpeg/", "FFmpeg", "9.0", "Ready"),
-        ("/setting-browser/", "Browser for Protected Sites", "145.0.7632.159.7", "Installed"),
+        ("/setting-browser/", "CloakBrowser", "145.0.7632.159.7", "Installed"),
     ] {
-        let visible_text: Vec<&str> = elements.iter().filter(|el| el.path.contains(path)).filter_map(|el| el.text.as_deref()).collect();
-        assert_eq!(visible_text, [label, version, status]);
+        let row_text = |value| elements.iter().find(|el| el.path.contains(path) && el.text.as_deref() == Some(value)).unwrap().target;
+        let [name_x, name_y, name_width, name_height] = row_text(label);
+        let [status_x, status_y, status_width, status_height] = row_text(status);
+        let [_, version_y, _, _] = row_text(version);
+        let [browse_x, _, _, _] = row_text("Browse…");
+        assert!(status_x > name_x + name_width && browse_x > status_x + status_width);
+        assert!((status_y + status_height * 0.5 - name_y - name_height * 0.5).abs() < 1.0);
+        assert!(version_y >= name_y + name_height);
     }
 }
 
@@ -160,6 +166,55 @@ fn settings_shows_browser_status_without_a_remove_action() {
 }
 
 #[test]
+fn helpers_can_be_browsed_persisted_and_reset() {
+    let mut rt = runtime_at(fixtures::settings, (1080.0, 1360.0));
+    let root = tempfile::tempdir().unwrap();
+    rt.state.paths.root = root.path().to_path_buf();
+    let ffmpeg = root.path().join("FFmpeg");
+    let bin = ffmpeg.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let executable = |dir: &std::path::Path, name: &str| {
+        #[cfg(windows)]
+        let name = format!("{name}.exe");
+        let path = dir.join(name);
+        std::fs::write(&path, []).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        path
+    };
+    executable(&bin, "ffmpeg");
+    executable(&bin, "ffprobe");
+    let browser = executable(root.path(), "chrome");
+
+    tap(&mut rt, "browse-ffmpeg");
+    assert_eq!(rt.file_dialog().unwrap().0, rune::FileDialogKind::Folder);
+    rt.resolve_file_dialog(Some(ffmpeg)).unwrap();
+    rt.frame(0.0);
+    assert_eq!(rt.state.settings.helpers.ffmpeg_dir.as_ref(), Some(&bin));
+
+    tap(&mut rt, "browse-cloakbrowser");
+    assert_eq!(rt.file_dialog().unwrap().0, rune::FileDialogKind::Open);
+    rt.resolve_file_dialog(Some(browser.clone())).unwrap();
+    rt.frame(0.0);
+    assert_eq!(rt.state.settings.helpers.browser_executable.as_ref(), Some(&browser));
+
+    tap(&mut rt, "browse-ffmpeg");
+    rt.resolve_file_dialog(Some(root.path().to_path_buf())).unwrap();
+    rt.frame(0.0);
+    assert_eq!(rt.state.settings.helpers.ffmpeg_dir.as_ref(), Some(&bin));
+    assert!(rt.state.notice.is_some());
+
+    store::save_settings(&rt.state.paths, &rt.state.settings).unwrap();
+    assert_eq!(store::load_settings(&rt.state.paths).helpers, rt.state.settings.helpers);
+    tap(&mut rt, "reset-helpers");
+    assert_eq!(rt.state.settings.helpers, store::HelperPaths::default());
+    assert!(rt.find("reset-helpers").is_none());
+}
+
+#[test]
 fn settings_has_a_bottom_gutter_at_the_end_of_the_list() {
     let mut rt = runtime(fixtures::settings);
     rt.wheel(760.0, 520.0, -2000.0);
@@ -170,37 +225,28 @@ fn settings_has_a_bottom_gutter_at_the_end_of_the_list() {
 }
 
 #[test]
-fn long_settings_controls_wrap_below_their_labels_at_minimum_width() {
-    let rt = runtime_at(fixtures::settings, (860.0, 580.0));
+fn default_dropdown_fits_beside_its_label_at_minimum_width() {
+    let rt = runtime_at(fixtures::settings, crate::MIN_WINDOW_SIZE);
     let ([row_x, _, row_w, _], _) = rt.presented("setting-default-qobuz").unwrap();
-    let ([_, label_y, _, label_h], _) = rt.presented("default-qobuz-help").unwrap();
-    let ([track_x, track_y, track_w, _], _) = rt.presented("default-qobuz-track").unwrap();
-    assert!(track_y > label_y + label_h, "the label should sit above the track");
-    assert!(track_x >= row_x && (track_x + track_w - (row_x + row_w - 4.0)).abs() < 0.1);
+    let ([label_x, label_y, label_w, label_h], _) = rt.presented("default-qobuz-help").unwrap();
+    let ([x, y, width, height], _) = rt.presented("default-qobuz").unwrap();
+    assert!(x >= label_x + label_w);
+    assert!((y + height / 2.0 - (label_y + label_h / 2.0)).abs() < 0.1);
+    assert!((x + width - (row_x + row_w - FLACORA.spacing.small)).abs() < 0.1);
+    assert_eq!(width, 148.0);
 }
 
 #[test]
 fn default_extension_controls_align_right_stay_compact_and_reveal_help_on_hover() {
     let mut rt = runtime_at(fixtures::settings, (1080.0, 1040.0));
-    let ([x, _, width, height], _) = rt.presented("default-qobuz-track").unwrap();
+    let ([x, _, width, height], _) = rt.presented("default-qobuz").unwrap();
     let right = x + width;
     let elements = rt.elements();
-    let segment = |key: &str, index| {
-        let suffix = format!("/{key}/segment{index}");
-        elements.iter().find(|el| el.path.ends_with(&suffix)).map(|el| el.rect)
-    };
-    let [_, _, width, pill_height] = segment("default-qobuz", 0).unwrap();
     for key in ["default-qobuz", "default-tidal", "default-deezer", "default-amazon", "default-resolver"] {
-        let ([track_x, _, track_width, track_height], _) = rt.presented(&format!("{key}-track")).unwrap();
-        assert!((track_x + track_width - right).abs() < 0.1, "{key}");
-        assert_eq!(track_height, height, "{key}");
-        let mut previous = segment(key, 0).unwrap();
-        assert_eq!((previous[2], previous[3]), (width, pill_height), "{key}");
-        for current in (1..).map_while(|index| segment(key, index)) {
-            assert!((current[0] - (previous[0] + previous[2]) - 4.0).abs() < 0.1, "{key}");
-            previous = current;
-        }
-        assert!((track_x + track_width - (previous[0] + previous[2]) - 4.0).abs() < 0.1, "{key}");
+        let ([x, _, w, h], _) = rt.presented(key).unwrap();
+        assert!((x + w - right).abs() < 0.1, "{key}");
+        assert_eq!((w, h), (width, height), "{key}");
+        assert!(rt.find(&format!("{key}-list")).is_none(), "{key}");
     }
 
     let help = "Finds Spotify, Apple Music and YouTube tracks on a service you can download from.";
@@ -211,10 +257,69 @@ fn default_extension_controls_align_right_stay_compact_and_reveal_help_on_hover(
     rt.frame(rt.help_delay + 0.2);
     assert_eq!(rt.help_tooltip().map(|(text, _)| text), Some(help));
 
-    tap(&mut rt, "default-resolver/segment1");
+    tap(&mut rt, "default-resolver");
+    tap(&mut rt, "option-1");
     assert_eq!(rt.state.settings.preferred.get(crate::app::RESOLVER_KEY).map(String::as_str), Some("odesli"));
-    tap(&mut rt, "default-resolver/segment0");
+    assert!(rt.find("default-resolver-list").is_none());
+    assert!(rt.find("reset-default-extensions").is_some());
+    tap(&mut rt, "default-resolver");
+    tap(&mut rt, "option-0");
     assert!(!rt.state.settings.preferred.contains_key(crate::app::RESOLVER_KEY));
+    assert!(rt.find("reset-default-extensions").is_none());
+}
+
+#[test]
+fn default_dropdown_dismisses_without_changing_the_preference() {
+    let mut rt = runtime_at(fixtures::settings_default_dropdown, (1080.0, 820.0));
+    assert!(rt.find("default-tidal-list").is_some());
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    rt.frame(1.0 / 60.0);
+    assert!(rt.find("default-tidal-list").is_none());
+
+    tap(&mut rt, "default-tidal");
+    tap(&mut rt, "default-tidal-help");
+    assert!(rt.find("default-tidal-list").is_none());
+    assert_eq!(rt.state.settings.preferred.get("tidal").map(String::as_str), Some("odskyler"));
+}
+
+#[test]
+fn resets_restore_only_their_settings_group_and_hide_at_default() {
+    let mut rt = runtime_at(fixtures::settings_customized, (1080.0, 1360.0));
+    let defaults = store::Settings::default();
+    rt.state.settings.options.insert("odskyler/quality".into(), "high".into());
+    let mut expected = rt.state.settings.clone();
+
+    tap(&mut rt, "reset-download-settings");
+    assert!(rt.find("reset-download-settings-dialog").is_some());
+    assert_eq!(rt.state.settings, expected);
+    tap(&mut rt, "cancel-reset-download-settings");
+    assert!(rt.find("reset-download-settings-dialog").is_none());
+    assert_eq!(rt.state.settings, expected);
+
+    tap(&mut rt, "reset-download-settings");
+    tap(&mut rt, "confirm-reset-download-settings");
+    expected.output = defaults.output;
+    expected.layout = defaults.layout;
+    expected.auto_tag = defaults.auto_tag;
+    assert_eq!(rt.state.settings, expected);
+    assert!(rt.find("reset-download-settings-dialog").is_none());
+    assert!(rt.find("reset-download-settings").is_none());
+
+    tap(&mut rt, "reset-appearance");
+    expected.theme_preset = defaults.theme_preset;
+    expected.theme = defaults.theme;
+    assert_eq!(rt.state.settings, expected);
+    assert!(rt.find("reset-appearance").is_none());
+
+    tap(&mut rt, "reset-default-extensions");
+    expected.preferred.clear();
+    assert_eq!(rt.state.settings, expected);
+    assert!(rt.find("reset-default-extensions").is_none());
+
+    tap(&mut rt, "reset-queue");
+    expected.max_concurrent_jobs = defaults.max_concurrent_jobs;
+    assert_eq!(rt.state.settings, expected);
+    assert!(rt.find("reset-queue").is_none());
 }
 
 #[test]
@@ -293,13 +398,9 @@ fn settings_defaults_stay_visible_during_transient_outage_and_show_layout_previe
     assert!(rt.find("layout-preview").is_some());
     assert!(rt.find("refresh-tools").is_some());
 
-    // Wrapping default picker selects preferred extension and reset-output restores the default folder.
-    tap(&mut rt, "default-tidal/segment2");
+    tap(&mut rt, "default-tidal");
+    tap(&mut rt, "option-2");
     assert_eq!(rt.state.settings.preferred.get("tidal").map(String::as_str), Some("odskyler"));
-    assert!(rt.find("reset-output").is_some());
-    tap(&mut rt, "reset-output");
-    assert_eq!(rt.state.settings.output, store::default_output());
-    assert!(rt.find("reset-output").is_none());
 }
 
 #[test]
@@ -515,11 +616,16 @@ fn custom_pickers_and_selectable_cards_expose_astryx_accessibility_and_target_si
     assert_eq!(stone.get("name").and_then(|v| v.as_str()), Some("Stone"));
     assert!(stone.get("states").and_then(|v| v.as_array()).is_some_and(|s| s.iter().any(|v| v.as_str() == Some("checked"))));
 
-    // Wrapping default_picker exposes radio checked state and supports arrow-key roving.
-    tap(&mut settings, "default-tidal/segment2");
+    tap(&mut settings, "default-tidal");
+    tap(&mut settings, "option-2");
     let tree = settings.accessibility_json();
-    let tidal = find_a11y(&tree, "default-tidal").expect("tidal radiogroup");
-    let picked = find_a11y(tidal, "segment2").expect("selected radio pill");
+    let tidal = find_a11y(&tree, "default-tidal").expect("Tidal dropdown");
+    assert_eq!(tidal.get("value").and_then(|v| v.as_str()), Some("Rhythmax"));
+
+    tap(&mut settings, "default-tidal");
+    let tree = settings.accessibility_json();
+    let list = find_a11y(&tree, "default-tidal-list").expect("Tidal dropdown list");
+    let picked = find_a11y(list, "option-2").expect("selected option");
     assert_eq!(picked.get("name").and_then(|v| v.as_str()), Some("Rhythmax"));
     assert!(picked.get("states").and_then(|v| v.as_array()).is_some_and(|s| s.iter().any(|v| v.as_str() == Some("checked"))));
 
@@ -580,14 +686,12 @@ fn astryx_metrics_preserve_control_geometry_across_presets_and_modes() {
             let catalog = scene(fixtures::catalog_results);
             height(&catalog, "catalog-input", 36.0);
             height(&catalog, "catalog-submit", 36.0);
-            height(&catalog, "catalog-home", 36.0);
             let ([_, _, art_width, art_height], _) = catalog.presented("catalog-artwork-0").unwrap();
             assert_eq!((art_width, art_height), (44.0, 44.0));
 
             let settings = scene(fixtures::settings);
             height(&settings, "theme-preset-neutral", 30.0);
-            height(&settings, "default-tidal/segment0", 28.0);
-            height(&settings, "default-tidal-track", 36.0);
+            height(&settings, "default-tidal", 32.0);
             height(&settings, "project-spotbye", 30.0);
 
             let mut tagging = scene(fixtures::auto_tag_available_settings);

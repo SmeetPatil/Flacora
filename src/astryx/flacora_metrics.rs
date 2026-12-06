@@ -19,6 +19,7 @@ pub struct FlacoraMetrics {
     pub queue: QueueMetrics,
     pub library: LibraryMetrics,
     pub catalog: CatalogMetrics,
+    pub verifier: VerifierMetrics,
     pub settings: SettingsMetrics,
     pub overlay: OverlayMetrics,
     pub icons: IconMetrics,
@@ -97,10 +98,17 @@ pub struct CatalogMetrics {
 }
 
 #[derive(Clone, Copy, Debug)]
+pub struct VerifierMetrics {
+    pub spectrum_height: f32,
+    pub detail_width: f32,
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct SettingsMetrics {
     pub label_width: f32,
     pub preset_padding_y: f32,
     pub mode_width: f32,
+    pub default_picker_width: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -110,9 +118,9 @@ pub struct OverlayMetrics {
     pub drop_inset: f32,
     pub dash_length: f32,
     pub dash_gap: f32,
-    pub extension_drop_width: f32,
-    pub extension_drop_height: f32,
-    pub extension_dash_length: f32,
+    pub file_drop_width: f32,
+    pub file_drop_height: f32,
+    pub file_drop_dash_length: f32,
 }
 
 /// The existing Flacora layout, shared by every Astryx preset.
@@ -173,10 +181,15 @@ pub const FLACORA: FlacoraMetrics = FlacoraMetrics {
         scroll_fraction: 0.85,
         estimated_row_height: 61.0,
     },
+    verifier: VerifierMetrics {
+        spectrum_height: 252.0,
+        detail_width: 776.0,
+    },
     settings: SettingsMetrics {
         label_width: 168.0,
         preset_padding_y: 7.0,
         mode_width: 248.0,
+        default_picker_width: 148.0,
     },
     overlay: OverlayMetrics {
         toast_width: LAYOUT.parts.toast_width,
@@ -184,9 +197,9 @@ pub const FLACORA: FlacoraMetrics = FlacoraMetrics {
         drop_inset: 28.0,
         dash_length: 8.0,
         dash_gap: 4.0,
-        extension_drop_width: 560.0,
-        extension_drop_height: 224.0,
-        extension_dash_length: 6.0,
+        file_drop_width: 560.0,
+        file_drop_height: 224.0,
+        file_drop_dash_length: 6.0,
     },
     icons: LAYOUT.icons,
     border: LAYOUT.border,

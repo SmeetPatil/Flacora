@@ -37,6 +37,7 @@ pub enum Page {
     Library,
     Extensions,
     Settings,
+    FlacChecker,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -82,6 +83,7 @@ pub enum ConfirmAction {
     CancelAll,
     RemoveExtension(String),
     RemoveAllExtensions,
+    ResetDownloadSettings,
 }
 
 /// Coalesces rapid background disk saves without losing the latest mutation.
@@ -100,7 +102,7 @@ pub enum Msg {
     Imported(PathBuf, Result<Box<Installed>, String>),
     Removed(String, Result<(), String>),
     ExtensionsRemoved(Vec<(String, Result<(), String>)>),
-    Tools(Tools),
+    Tools(store::HelperPaths, Tools),
     UpdateChecked(Option<updates::Release>),
     ManualUpdateChecked(Result<Option<updates::Release>, String>),
     ExtensionVersionsChecked(Result<Versions, String>),
@@ -157,8 +159,10 @@ pub struct App {
     pub(crate) batch_destination: Option<(String, &'static services::Service)>,
     pub search: TextEdit,
     pub catalog: crate::catalog::Catalog,
+    pub flac_checker: crate::flac_checker::Checker,
     pub loaded: bool,
     pub settings: Settings,
+    pub default_picker_open: Option<&'static str>,
     pub installed: Vec<Installed>,
     pub removing: BTreeSet<String>,
     pub jobs: Vec<Job>,
@@ -214,8 +218,9 @@ pub struct App {
     pub(crate) browsing_packages: bool,
     pub(crate) pending_imports: VecDeque<PathBuf>,
     pub(crate) pending_checks: BTreeSet<String>,
-    /// Files are being dragged over the window.
+    /// Extension packages are being dragged over the window.
     pub drop_over: bool,
+    pub flac_drop_over: bool,
     pub(crate) waker: Option<Waker>,
     pub link: Option<Link>,
 }
@@ -229,8 +234,10 @@ impl Default for App {
             batch_destination: None,
             search: TextEdit::default(),
             catalog: crate::catalog::Catalog::default(),
+            flac_checker: crate::flac_checker::Checker::default(),
             loaded: false,
             settings: Settings::default(),
+            default_picker_open: None,
             installed: Vec::new(),
             removing: BTreeSet::new(),
             jobs: Vec::new(),
@@ -283,6 +290,7 @@ impl Default for App {
             pending_imports: VecDeque::new(),
             pending_checks: BTreeSet::new(),
             drop_over: false,
+            flac_drop_over: false,
             waker: None,
             link: None,
         }
@@ -328,7 +336,6 @@ impl App {
                 history: library::load(&paths),
             }
         });
-        self.refresh_tools();
         self.background(|| Msg::UpdateChecked(updates::check()));
         self.check_extension_updates();
     }
@@ -372,7 +379,7 @@ impl App {
             if !matches!(
                 msg,
                 Msg::Loaded { .. }
-                    | Msg::Tools(_)
+                    | Msg::Tools(..)
                     | Msg::UpdateChecked(_)
                     | Msg::ExtensionVersionsChecked(_)
                     | Msg::LibraryFiles(_, _)
@@ -396,6 +403,8 @@ impl App {
                 self.settings = settings;
                 self.history = history;
                 self.loaded = true;
+                self.load_catalog_home_if_idle();
+                self.refresh_tools();
                 self.load_history_covers();
                 self.refresh_library_files();
                 if self.importing == 0 {
@@ -427,6 +436,7 @@ impl App {
                     Err(e) => self.error(format!("{name}: {e}")),
                 }
                 if self.importing == 0 {
+                    self.load_catalog_home_if_idle();
                     for id in std::mem::take(&mut self.pending_checks) {
                         self.check_status(&id);
                     }
@@ -447,6 +457,7 @@ impl App {
                             .map(|i| i.manifest.name.clone())
                             .unwrap_or_else(|| id.clone());
                         self.forget_extension(&id);
+                        self.load_catalog_home_if_idle();
                         self.success(format!("Removed {name}"));
                     }
                     Err(e) => self.error(e),
@@ -466,13 +477,18 @@ impl App {
                         Err(error) => { first_error.get_or_insert(error); }
                     }
                 }
+                self.load_catalog_home_if_idle();
                 if let Some(error) = first_error {
                     self.error(format!("Removed {removed} of {total} extensions. {error}"));
                 } else {
                     self.success(format!("Removed {removed} extension{}", if removed == 1 { "" } else { "s" }));
                 }
             }
-            Msg::Tools(tools) => self.tools = Some(tools),
+            Msg::Tools(paths, tools) => {
+                if paths == self.settings.helpers {
+                    self.tools = Some(tools);
+                }
+            }
             Msg::UpdateChecked(release) => self.available_update = release,
             Msg::ManualUpdateChecked(result) => {
                 self.checking_app_update = false;
@@ -670,10 +686,11 @@ impl App {
             let check = self.status_serial;
             self.checking.insert(id.clone(), check);
             let paths = self.paths.clone();
+            let helpers = self.settings.helpers.clone();
             self.background(move || Msg::ExtensionStatus {
                 id,
                 check,
-                status: store::check_status(&paths, &installed),
+                status: store::check_status(&paths, &helpers, &installed),
             });
         }
     }

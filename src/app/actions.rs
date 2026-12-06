@@ -14,7 +14,9 @@ use std::path::PathBuf;
 impl App {
     pub fn dismiss_page_overlays(&mut self) {
         self.queue_menu_open = false;
+        self.default_picker_open = None;
         self.confirm_action = None;
+        self.flac_checker.detail = None;
     }
 
     // ------------------------------------------------------------ routing
@@ -163,6 +165,25 @@ impl App {
 
     // ------------------------------------------------------------ settings
 
+    pub fn reset_download_settings(&mut self) {
+        let defaults = store::Settings::default();
+        self.settings.output = defaults.output;
+        self.settings.layout = defaults.layout;
+        self.settings.auto_tag = defaults.auto_tag;
+        self.save_settings();
+    }
+
+    pub fn reset_appearance_settings(&mut self) {
+        self.settings.theme = Theme::default();
+        self.settings.theme_preset = ThemePreset::default();
+        self.save_settings();
+    }
+
+    pub fn reset_preferred_extensions(&mut self) {
+        self.settings.preferred.clear();
+        self.save_settings();
+    }
+
     pub fn set_output(&mut self, output: PathBuf) {
         self.settings.output = output;
         self.save_settings();
@@ -237,7 +258,42 @@ impl App {
 
     pub fn refresh_tools(&self) {
         let paths = self.paths.clone();
-        self.background(move || Msg::Tools(store::tools(&paths)));
+        let helpers = self.settings.helpers.clone();
+        self.background(move || {
+            let tools = store::tools(&paths, &helpers);
+            Msg::Tools(helpers, tools)
+        });
+    }
+
+    pub fn choose_ffmpeg(&mut self, path: PathBuf) {
+        match store::select_ffmpeg_dir(&path) {
+            Ok(path) => {
+                self.settings.helpers.ffmpeg_dir = Some(path);
+                self.helpers_changed();
+            }
+            Err(error) => self.error(error),
+        }
+    }
+
+    pub fn choose_browser(&mut self, path: PathBuf) {
+        match store::select_browser_executable(&path) {
+            Ok(path) => {
+                self.settings.helpers.browser_executable = Some(path);
+                self.helpers_changed();
+            }
+            Err(error) => self.error(error),
+        }
+    }
+
+    pub fn reset_helpers(&mut self) {
+        self.settings.helpers = store::HelperPaths::default();
+        self.helpers_changed();
+    }
+
+    fn helpers_changed(&mut self) {
+        self.tools = None;
+        self.save_settings();
+        self.refresh_tools();
     }
 
     pub fn refresh_tools_if_missing(&self) {

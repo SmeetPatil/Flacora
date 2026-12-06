@@ -36,7 +36,7 @@ pub fn page(s: &App, k: &'static Kit) -> El {
             let label = provider_display_name(&provider.manifest.name).to_owned();
             let logo = services::by_name(&label).and_then(|svc| widgets::provider_logo(s, svc, FLACORA.artwork.provider_inline));
             bar = bar.child(widgets::filter_button(k, key, label, selected, logo, move |s: &mut App, _| {
-                s.catalog.select_provider(id.clone());
+                s.choose_catalog_provider(id.clone());
             }).position_in_set(idx + 1, provider_count));
         }
         let mut search = TextInput::new(&s.catalog.input)
@@ -51,29 +51,19 @@ pub fn page(s: &App, k: &'static Kit) -> El {
             );
         }
         let search = search.build(k).grow(1.0).min_w(0.0).key("catalog-input");
-        let home_active = s.catalog.home_feed_active();
-        let home = Button::new("Home Feed")
-            .icon(&icons::LAYOUT_GRID)
-            .control_size(ControlSize::Regular)
-            .variant(if home_active { ButtonVariant::Submit } else { ButtonVariant::Outline })
-            .expanded(home_active)
-            .on_press(App::toggle_catalog_home)
-            .toolbar().build(k).key("catalog-home");
         let can_submit = !s.catalog.input.text.trim().is_empty() && s.importing == 0;
         let submit = Button::new("Go").icon(&icons::ARROW_RIGHT)
             .variant(ButtonVariant::Submit).control_size(ControlSize::Regular)
             .disabled(!can_submit)
             .on_press(|s: &mut App| s.submit_catalog())
             .toolbar().build(k).key("catalog-submit");
-        let actions = row().w_full().gap(FLACORA.spacing.inline).center_y().child(search)
-            .child(submit)
-            .child(home);
+        let actions = row().w_full().gap(FLACORA.spacing.inline).center_y().child(search).child(submit);
         let mut body = col().w_full().grow(1.0).min_h(0.0).gap(FLACORA.spacing.group)
-            .child(card(k, "catalog-controls", col().gap(FLACORA.spacing.row).child(bar).child(actions)));
+            .child(card(k, "catalog-controls", col().gap(FLACORA.spacing.row).child(actions).child(bar)));
         if s.catalog.busy() || s.catalog.can_go_back() {
             let mut status = row().gap(FLACORA.spacing.inline).center_y();
             if s.catalog.can_go_back() {
-                status = status.child(widgets::button(k, "catalog-back", "Back", None, ButtonVariant::Ghost, |s: &mut App| s.catalog.back()));
+                status = status.child(widgets::button(k, "catalog-back", "Back", None, ButtonVariant::Ghost, App::back_in_catalog));
             }
             if s.catalog.busy() {
                 status = status.child(Spinner::new().size(FLACORA.spinner.inline).build(k))
@@ -112,7 +102,7 @@ pub fn page(s: &App, k: &'static Kit) -> El {
                 "catalog-idle",
                 &icons::SEARCH,
                 "Browse Music Catalogs",
-                "Pick a provider above, search for a track or album, paste a music link, or open Home Feed.",
+                "Pick a platform to browse its feed, search for music, or paste a link.",
                 None,
             ));
         }

@@ -36,6 +36,7 @@ fn the_sidebar_switches_pages() {
         ("nav-catalog", Page::Catalog, "catalog-empty"),
         ("nav-library", Page::Library, "library-list"),
         ("nav-extensions", Page::Extensions, "install-extension"),
+        ("nav-verifier", Page::FlacChecker, "flac-browse"),
         ("nav-settings", Page::Settings, "setting-folder"),
         ("nav-downloads", Page::Downloads, "composer"),
     ] {
@@ -43,8 +44,110 @@ fn the_sidebar_switches_pages() {
         assert_eq!(rt.state.page, page);
         assert!(rt.find(marker).is_some(), "{marker} shows on {page:?}");
     }
+    let top = |key| rt.presented(key).unwrap().0[1];
+    assert!(top("nav-extensions") < top("nav-verifier") && top("nav-verifier") < top("nav-settings"));
     tap(&mut rt, "destination");
     assert_eq!(rt.state.page, Page::Settings);
+}
+
+#[test]
+fn flac_checker_accepts_single_and_batch_picks_and_checks_the_audio() {
+    let mut rt = runtime(fixtures::home);
+    tap(&mut rt, "nav-verifier");
+    let (zone, _) = rt.presented("flac-browse").unwrap();
+    assert_eq!((zone[2], zone[3]), (560.0, 224.0));
+    let root = tempfile::tempdir().unwrap();
+    let valid = root.path().join("good.FLAC");
+    let bad = root.path().join("bad.flac");
+    let wide = root.path().join("32-bit-stereo.flac");
+    let mut flac = include_bytes!("../../fixtures/flac-checker-test.flac").to_vec();
+    std::fs::write(&valid, &flac).unwrap();
+    flac[26] ^= 1;
+    std::fs::write(&bad, &flac).unwrap();
+    std::fs::write(&wide, include_bytes!("../../fixtures/flac-checker-32bit.flac")).unwrap();
+    let finish = |rt: &mut Runtime<App>| {
+        rt.frame(0.0);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while rt.state.flac_checker.running() && std::time::Instant::now() < deadline {
+            rt.state.flac_checker.poll();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(!rt.state.flac_checker.running());
+        rt.invalidate();
+        rt.frame(0.0);
+    };
+
+    tap(&mut rt, "flac-browse");
+    rt.resolve_file_dialog(Some(valid.clone())).unwrap();
+    finish(&mut rt);
+    assert_eq!(rt.state.flac_checker.entries.len(), 1);
+    assert!(rt.state.flac_checker.entries[0].result.as_ref().unwrap().as_ref().unwrap().md5_verified);
+    assert!(rt.find("flac-file-0").is_some());
+    assert!(rt.find("flac-spectrum-plot").is_some());
+    assert!(rt.find("flac-detail-0").is_none());
+
+    tap(&mut rt, "flac-browse");
+    rt.resolve_file_dialog_files(Some(vec![valid.clone(), bad, wide.clone()])).unwrap();
+    finish(&mut rt);
+    assert_eq!(rt.state.flac_checker.entries.len(), 3);
+    let error = rt.state.flac_checker.entries[1].result.as_ref().unwrap().as_ref().unwrap_err();
+    assert!(error.contains("MD5"), "{error}");
+    let report = rt.state.flac_checker.entries[2].result.as_ref().unwrap().as_ref().unwrap();
+    assert_eq!((report.bits, report.channels, report.md5_verified), (32, 2, true));
+    assert!(report.spectrogram.is_none());
+    assert!(rt.find("flac-file-1").is_some());
+    assert!(rt.find("flac-spectrum-plot").is_none());
+    tap(&mut rt, "flac-detail-2");
+    assert_eq!(rt.state.flac_checker.detail.as_ref().map(|detail| detail.index), Some(2));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while rt.state.flac_checker.detail.as_ref().unwrap().report.is_none() && std::time::Instant::now() < deadline {
+        rt.state.flac_checker.poll();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    rt.invalidate();
+    rt.frame(0.0);
+    assert!(rt.find("flac-spectrum-plot").is_some());
+    tap(&mut rt, "flac-close-detail");
+    assert!(rt.find("flac-detail-dialog").is_none());
+    tap(&mut rt, "flac-detail-1");
+    assert!(rt.find("flac-detail-dialog").is_some());
+    assert!(rt.find("flac-spectrum-plot").is_none());
+    rt.key(rune::KeyEvent { key: rune::Key::Escape, mods: rune::Mods::default() });
+    rt.frame(0.0);
+    assert!(rt.state.flac_checker.detail.is_none());
+    tap(&mut rt, "flac-clear");
+    assert!(rt.state.flac_checker.entries.is_empty());
+    assert!(rt.find("flac-empty").is_some());
+
+    let outside_zone = Some((zone[0] - 20.0, zone[1] + 20.0));
+    let package = PathBuf::from("C:/Downloads/odesli.fext");
+    let files = vec![valid, wide];
+    rt.drag_files(vec![package], outside_zone);
+    rt.frame(0.0);
+    assert!(rt.find("drop-overlay").is_some());
+    assert!(!rt.state.flac_drop_over);
+    rt.drag_files_leave();
+    rt.frame(0.0);
+
+    rt.drag_files(files.clone(), outside_zone);
+    rt.frame(0.0);
+    assert!(rt.state.flac_drop_over);
+    assert!(rt.find("drop-overlay").is_none());
+    assert!(rt.elements().iter().any(|el| el.text.as_deref() == Some("Drop to Check")));
+    assert_eq!(rt.presented("flac-browse").unwrap().0, zone);
+
+    rt.drag_files_leave();
+    rt.frame(0.0);
+    assert!(!rt.state.flac_drop_over);
+    assert!(rt.state.flac_checker.entries.is_empty());
+
+    rt.drag_files(files.clone(), outside_zone);
+    rt.frame(0.0);
+    rt.drop_files(files, outside_zone);
+    finish(&mut rt);
+    assert!(!rt.state.flac_drop_over);
+    assert_eq!(rt.state.flac_checker.entries.len(), 2);
+    assert!(rt.find("flac-file-1").is_some());
 }
 
 #[test]
@@ -120,6 +223,11 @@ fn sidebar_footer_links_open_support_and_project_pages() {
     assert_eq!((x, width, height), (settings_x, settings_width, settings_height));
     let status_left = |key| rt.presented(key).unwrap().0[0];
     assert_eq!(status_left("project-spotbye-status"), status_left("project-stream-hoarder-status"));
+    let elements = rt.elements();
+    for prefix in ["/project-spotbye-status/", "/project-stream-hoarder-status/"] {
+        let content: Vec<_> = elements.iter().filter(|el| el.path.contains(prefix)).map(|el| el.text.as_deref()).collect();
+        assert_eq!(content, [Some("Status")]);
+    }
     for (key, url) in [
         ("buy-me-a-coffee", "https://afkarxyz.gumroad.com/coffee"),
         ("project-spotbye", "https://spotbye.vip/"),

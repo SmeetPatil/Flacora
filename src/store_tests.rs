@@ -225,6 +225,27 @@ fn ffmpeg_reports_its_version_without_build_labels_or_copyright() {
 }
 
 #[test]
+fn custom_helpers_are_passed_to_extensions_that_request_them() {
+    let (_guard, paths) = temp_root("helper-env");
+    let helpers = HelperPaths {
+        ffmpeg_dir: Some(paths.root.join("FFmpeg Tools")),
+        browser_executable: Some(paths.browser().join(CLOAKBROWSER_EXECUTABLE)),
+    };
+    let browser = paths.browser();
+    let fill = extensions::Fill { url: "", file: "", output: "", data: "", browser: &browser.to_string_lossy() };
+    let env = helpers.command_env(&paths, &crate::fixtures::manifest("odskyler"), &fill);
+    let (_, path) = env.iter().find(|(name, _)| name == "PATH").unwrap();
+    assert_eq!(std::env::split_paths(path).next(), helpers.ffmpeg_dir);
+    assert!(env.iter().any(|(name, value)| name == "FLACORA_HOME" && *value == paths.root.to_string_lossy()));
+    assert!(!env.iter().any(|(name, _)| name == "CLOAKBROWSER_EXECUTABLE"));
+
+    let env = helpers.command_env(&paths, &crate::fixtures::manifest("doubledouble"), &fill);
+    assert!(env.iter().any(|(name, value)| name == "CLOAKBROWSER_EXECUTABLE"
+        && *value == helpers.browser_executable.as_ref().unwrap().to_string_lossy()));
+    assert!(!env.iter().any(|(name, _)| name == "PATH"));
+}
+
+#[test]
 fn a_package_without_its_executable_leaves_the_installed_one_alone() {
     let (_guard, paths) = temp_root("broken");
     install_file(&paths, &package(&paths.root, "0.1.0", true), |_| true).unwrap();

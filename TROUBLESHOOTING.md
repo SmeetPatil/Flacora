@@ -2,7 +2,7 @@
 
 ## macOS
 
-1. Open `Flacora-1.0.4-macos-<arch>.dmg` and drag **Flacora.app** to **Applications**.
+1. Open `Flacora-1.0.5-macos-<arch>.dmg` and drag **Flacora.app** to **Applications**.
 2. Release builds are ad-hoc signed and not notarized. If macOS blocks the first launch (for example, “Apple could not verify” or “is damaged”), clear the quarantine attribute and open Flacora again:
 
 ```sh
@@ -14,8 +14,8 @@ You can also allow it under **System Settings → Privacy & Security → Open An
 ## Linux
 
 ```sh
-chmod +x Flacora-1.0.4-linux-x64.AppImage
-./Flacora-1.0.4-linux-x64.AppImage
+chmod +x Flacora-1.0.5-linux-x64.AppImage
+./Flacora-1.0.5-linux-x64.AppImage
 ```
 
 If it does not start, install FUSE (`sudo apt install fuse3`) or run it with

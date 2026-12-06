@@ -7,6 +7,7 @@ use serde::Deserialize;
 use std::{collections::{BTreeMap, BTreeSet, VecDeque}, sync::{Arc, LazyLock}, time::Duration};
 
 pub const MISSING_CATALOG_EXTENSION: &str = "No catalog extension found for this link. Install a compatible extension.";
+const DEFAULT_CATALOG_PROVIDER: &str = "spotify-web";
 
 const ARTWORK_WORKERS: usize = 6;
 const ARTWORK_CACHE: usize = 192;
@@ -162,6 +163,16 @@ enum Query {
     Home,
 }
 
+impl Query {
+    fn is_home(&self) -> bool {
+        match self {
+            Self::Home => true,
+            Self::Open(url) => valid_url(url).is_some_and(|url| matches!(url.path().trim_end_matches('/'), "" | "/browse" | "/home")),
+            Self::Search(_) => false,
+        }
+    }
+}
+
 #[derive(Clone)]
 struct Request {
     provider: String,
@@ -196,7 +207,6 @@ pub struct Catalog {
     request: Option<Request>,
     last_failed: Option<(Request, Option<String>)>,
     trail: Vec<(Request, ResultPage, BTreeSet<String>)>,
-    hidden_home: Option<(Option<Request>, ResultPage, BTreeSet<String>)>,
     pending: Option<Pending>,
     serial: u64,
     artwork: BTreeMap<String, Option<Image>>,
@@ -258,7 +268,6 @@ impl Catalog {
         self.request = None;
         self.last_failed = None;
         self.trail.clear();
-        self.hidden_home = None;
         self.selected.clear();
         self.error = None;
     }
@@ -274,7 +283,6 @@ impl Catalog {
             self.result = None;
             self.request = None;
             self.last_failed = None;
-            self.hidden_home = None;
             self.selected.clear();
             self.error = None;
         }
@@ -290,22 +298,14 @@ impl Catalog {
 
     pub fn showing_home(&self) -> bool {
         self.result.as_ref().is_some_and(|page| !page.sections.is_empty())
-            || self.request.as_ref().is_some_and(|request| match &request.query {
-                Query::Home => true,
-                Query::Open(url) => valid_url(url).is_some_and(|url| matches!(url.path().trim_end_matches('/'), "" | "/browse" | "/home")),
-                Query::Search(_) => false,
-            })
-    }
-
-    pub fn home_feed_active(&self) -> bool {
-        match &self.pending {
-            Some(pending) => matches!(pending.request.query, Query::Home) || (pending.append && self.showing_home()),
-            None => self.result.is_some() && self.showing_home(),
-        }
+            || self.request.as_ref().is_some_and(|request| request.query.is_home())
     }
 
     pub fn can_go_back(&self) -> bool {
         !self.trail.is_empty()
+            || (self.result.is_some() && !self.showing_home())
+            || self.pending.as_ref().is_some_and(|pending| !pending.request.query.is_home())
+            || self.last_failed.as_ref().is_some_and(|(request, _)| !request.query.is_home())
     }
 
     pub fn can_retry(&self) -> bool {
@@ -326,7 +326,7 @@ impl Catalog {
         }
     }
 
-    pub fn back(&mut self) {
+    fn back(&mut self) -> bool {
         self.cancel();
         self.clear_artwork_queue();
         self.clear_failed_artwork();
@@ -337,6 +337,27 @@ impl Catalog {
             self.selected = selected;
             self.last_failed = None;
             self.error = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn save_page(&mut self) {
+        if self.request.is_some() && self.result.is_some() {
+            if self.trail.len() >= MAX_TRAIL {
+                self.trail.remove(0);
+            }
+            self.trail.push((self.request.take().unwrap(), self.result.take().unwrap(), std::mem::take(&mut self.selected)));
+        }
+    }
+
+    fn save_home(&mut self) {
+        if self.result.is_some() && self.showing_home() {
+            self.trail.clear();
+            self.save_page();
+        } else {
+            self.trail.truncate(usize::from(self.trail.first().is_some_and(|(request, _, _)| request.query.is_home())));
         }
     }
 
@@ -408,9 +429,49 @@ impl App {
         {
             return Some(provider);
         }
-        let mut providers = self.catalog_providers();
-        let provider = providers.next()?;
-        providers.next().is_none().then_some(provider)
+        self.catalog_providers().find(|provider| provider.manifest.id == DEFAULT_CATALOG_PROVIDER)
+            .or_else(|| self.catalog_providers().next())
+    }
+
+    pub fn show_catalog(&mut self) {
+        self.page = Page::Catalog;
+        self.dismiss_page_overlays();
+        self.load_catalog_home_if_idle();
+    }
+
+    pub(crate) fn load_catalog_home_if_idle(&mut self) {
+        if self.page == Page::Catalog && self.loaded && self.importing == 0 && self.link.is_some()
+            && !self.catalog.busy() && self.catalog.result.is_none()
+            && matches!(self.catalog.error.as_deref(), None | Some(MISSING_CATALOG_EXTENSION))
+            && !self.catalog.can_go_back()
+        {
+            self.start_catalog_home();
+        }
+    }
+
+    pub fn choose_catalog_provider(&mut self, id: String) {
+        if self.catalog.provider.as_deref() == Some(id.as_str()) {
+            let viewing_home = self.catalog.result.is_some() && self.catalog.showing_home();
+            let loading_home = self.catalog.pending.as_ref().is_some_and(|pending| pending.request.query.is_home());
+            if viewing_home || loading_home {
+                return;
+            }
+        }
+        self.catalog.select_provider(id);
+        self.load_catalog_home_if_idle();
+    }
+
+    fn start_catalog_home(&mut self) {
+        if let Some(provider) = self.chosen_catalog_provider().map(|p| p.manifest.id.clone()) {
+            self.catalog.trail.clear();
+            self.start_catalog(Request { provider, query: Query::Home }, None);
+        }
+    }
+
+    pub fn back_in_catalog(&mut self) {
+        if !self.catalog.back() {
+            self.start_catalog_home();
+        }
     }
 
     fn catalog_provider_for(&self, url: &str) -> Result<String, &'static str> {
@@ -434,13 +495,13 @@ impl App {
 
     pub fn submit_catalog(&mut self) {
         let input = self.catalog.input.text.trim().to_owned();
-        if input.is_empty() {
+        if input.is_empty() || self.wait_for_import() {
             return;
         }
         if input.contains("://") {
             self.open_catalog(input, false);
         } else if let Some(provider) = self.chosen_catalog_provider().map(|p| p.manifest.id.clone()) {
-            self.catalog.trail.clear();
+            self.catalog.save_home();
             self.start_catalog(Request { provider, query: Query::Search(input) }, None);
         } else {
             self.catalog.error = Some("Choose a catalog extension first.".into());
@@ -456,9 +517,10 @@ impl App {
             Ok(provider) => provider,
             Err(error) => {
                 if !nested {
+                    self.catalog.cancel();
+                    self.catalog.save_home();
                     self.catalog.result = None;
                     self.catalog.selected.clear();
-                    self.catalog.trail.clear();
                 }
                 self.catalog.error = Some(error.into());
                 return;
@@ -476,47 +538,11 @@ impl App {
             return;
         }
         if nested {
-            if let (Some(previous), Some(result)) = (self.catalog.request.take(), self.catalog.result.take()) {
-                if self.catalog.trail.len() >= MAX_TRAIL {
-                    self.catalog.trail.remove(0);
-                }
-                self.catalog.trail.push((previous, result, std::mem::take(&mut self.catalog.selected)));
-            }
+            self.catalog.save_page();
         } else {
-            self.catalog.trail.clear();
+            self.catalog.save_home();
         }
         self.start_catalog(Request { provider, query: Query::Open(url) }, None);
-    }
-
-    pub fn toggle_catalog_home(&mut self) {
-        if self.catalog.home_feed_active() {
-            self.catalog.cancel();
-            self.catalog.clear_artwork_queue();
-            let request = self.catalog.request.take();
-            let selected = std::mem::take(&mut self.catalog.selected);
-            self.catalog.hidden_home = self.catalog.result.take().map(|page| (request, page, selected));
-            self.catalog.trail.clear();
-            self.catalog.error = None;
-            self.catalog.last_failed = None;
-            return;
-        }
-        let Some(provider) = self.chosen_catalog_provider().map(|p| p.manifest.id.clone()) else {
-            self.catalog.error = Some("Choose a catalog extension first.".into());
-            return;
-        };
-
-        if self.catalog.provider.as_deref() == Some(provider.as_str())
-            && let Some((request, page, selected)) = self.catalog.hidden_home.take()
-        {
-            self.catalog.request = request;
-            self.catalog.result = Some(page);
-            self.catalog.selected = selected;
-            self.catalog.error = None;
-            return;
-        }
-
-        self.catalog.trail.clear();
-        self.start_catalog(Request { provider, query: Query::Home }, None);
     }
 
     pub fn catalog_more(&mut self) {
@@ -542,6 +568,7 @@ impl App {
         };
         self.catalog.cancel();
         self.catalog.error = None;
+        self.catalog.last_failed = None;
         self.catalog.provider = Some(request.provider.clone());
         let cursor = cursor.filter(|c| !c.is_empty() && !c.chars().any(char::is_control));
         let append = cursor.is_some();
@@ -549,7 +576,7 @@ impl App {
             self.catalog.clear_artwork_queue();
             self.catalog.clear_failed_artwork();
             self.catalog.result = None;
-            self.catalog.hidden_home = None;
+            self.catalog.request = None;
             self.catalog.selected.clear();
         }
         let Some(link) = &self.link else { return };
@@ -564,7 +591,7 @@ impl App {
         let cwd = self.paths.data(&request.provider);
         let browser = self.paths.browser();
         let fill = Fill { file: "", url: "", output: "", data: &cwd.to_string_lossy(), browser: &browser.to_string_lossy() };
-        let env = extensions::command_env(&installed.manifest, &fill);
+        let env = self.settings.helpers.command_env(&self.paths, &installed.manifest, &fill);
         self.catalog.serial += 1;
         let id = self.catalog.serial;
         let send = link.sender();

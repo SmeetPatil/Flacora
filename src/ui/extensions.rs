@@ -185,36 +185,9 @@ fn drop_zone(s: &App, k: &Kit) -> El {
         format!("Drop .{} Packages", store::PACKAGE)
     };
 
-    let accent = if active { k.c.border_focus } else { k.c.text_strong };
-    let hint_color = k.drop_hint;
-    let symbol = if installing {
-        Spinner::new().size(FLACORA.spinner.large).build(k)
-    } else {
-        icon(&icons::FILE_UP, FLACORA.artwork.drop_glyph).color(accent)
-    };
-    let mut message = col().center().gap(FLACORA.spacing.label)
-        .child(text(label).role(if installing { "status" } else { "heading" }).font(k.subheading).color(accent));
-    if !installing {
-        message = message.child(
-            text("Drop them anywhere in this window, or click here to browse.").font(k.ty.body).color(hint_color),
-        );
-    }
-
-    col().w_full().max_w(FLACORA.overlay.extension_drop_width).h(FLACORA.overlay.extension_drop_height).center().gap(FLACORA.spacing.section)
-        .child(el().size(FLACORA.artwork.drop_frame, FLACORA.artwork.drop_frame).center().radius(FLACORA.artwork.round_radius).fill(if active { k.c.layer_04 } else { k.c.layer_02 })
-            .child(symbol).a11y_hidden())
-        .child(message)
+    crate::astryx::file_drop_target(k, label, "Drop them anywhere in this window, or click here to browse.", active, installing)
         .key("drop-zone")
-        .role("button")
         .label("Browse for Extension Packages")
-        .focusable(true)
-        .focus_ring(FOCUS_RING_WIDTH, FOCUS_RING_OFFSET, k.c.border_focus)
-        .cursor(Cursor::Pointer)
-        .radius(k.radius.md)
-        .fill(if active { k.colors.drop_target_active } else { k.c.bg_base })
-        .hover(k.c.hover)
-        .border(if active { FLACORA.border.emphasis } else { FLACORA.border.normal }, if active { k.c.border_focus } else { k.c.border_strong })
-        .border_dash(FLACORA.overlay.extension_dash_length, FLACORA.overlay.dash_gap)
         .on_press_tx(App::browse_packages)
 }
 

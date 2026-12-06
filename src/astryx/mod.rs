@@ -4,6 +4,8 @@
 //! from the local `astryx-rune` reference that twitter-dl uses too; never edit it here (see its
 //! VENDORED.md). This module adds Flacora's own layout metrics (`FLACORA`).
 mod flacora_metrics;
+mod file_drop;
 mod shared;
 pub mod theme;
+pub use file_drop::file_drop_target;
 pub use shared::*;

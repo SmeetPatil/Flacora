@@ -490,7 +490,8 @@ impl App {
             let job = &self.jobs[index];
             let manifest = job.extension.manifest.clone();
             let (data, browser) = (self.paths.data(&manifest.id), self.paths.browser());
-            let flacora_home = std::path::absolute(&self.paths.root).unwrap_or_else(|_| self.paths.root.clone());
+            let paths = self.paths.clone();
+            let helpers = self.settings.helpers.clone();
             let output_dir = job.output.clone();
             let layout = job.layout;
             let url = job.url.clone();
@@ -540,11 +541,7 @@ impl App {
                     data: &data_text,
                     browser: &browser_text,
                 };
-                let mut env = extensions::command_env(&manifest, &fill);
-                if manifest.requires.iter().any(|required| required == "ffmpeg") {
-                    env.retain(|(key, _)| !key.eq_ignore_ascii_case("FLACORA_HOME"));
-                    env.push(("FLACORA_HOME".into(), flacora_home.to_string_lossy().into_owned()));
-                }
+                let mut env = helpers.command_env(&paths, &manifest, &fill);
                 if has_monochrome {
                     env.retain(|(key, _)| !key.eq_ignore_ascii_case("FLACORA_MONOCHROME"));
                     env.push(("FLACORA_MONOCHROME".into(), "1".into()));

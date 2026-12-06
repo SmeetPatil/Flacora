@@ -10,6 +10,7 @@ mod catalog;
 mod extensions;
 mod extension_updates;
 mod fixtures;
+mod flac_checker;
 mod astryx;
 use astryx::icons;
 mod jobs;
@@ -51,7 +52,8 @@ fn setup(s: &mut App, waker: rune::Waker) {
 
 fn poll(s: &mut App, clock: f64, tx: &mut rune::Tx) -> bool {
     let received = s.drain_with(clock, tx);
-    s.tick_notifications(clock, tx) || received
+    let checked = s.flac_checker.poll();
+    s.tick_notifications(clock, tx) || received || checked
 }
 
 pub(crate) fn on_key(s: &mut App, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
@@ -61,6 +63,7 @@ pub(crate) fn on_key(s: &mut App, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> boo
     const MOD_3: Chord = Chord::new(ChordKey::Char('3')).with(ChordMod::Primary);
     const MOD_4: Chord = Chord::new(ChordKey::Char('4')).with(ChordMod::Primary);
     const MOD_5: Chord = Chord::new(ChordKey::Char('5')).with(ChordMod::Primary);
+    const MOD_6: Chord = Chord::new(ChordKey::Char('6')).with(ChordMod::Primary);
     const MOD_L: Chord = Chord::new(ChordKey::Char('l')).with(ChordMod::Primary);
     const MOD_F: Chord = Chord::new(ChordKey::Char('f')).with(ChordMod::Primary);
     const MOD_Z: Chord = Chord::new(ChordKey::Char('z')).with(ChordMod::Primary);
@@ -72,8 +75,7 @@ pub(crate) fn on_key(s: &mut App, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> boo
         s.dismiss_page_overlays();
         true
     } else if MOD_2.matches_tx(ev, tx) {
-        s.page = Page::Catalog;
-        s.dismiss_page_overlays();
+        s.show_catalog();
         true
     } else if MOD_3.matches_tx(ev, tx) {
         s.page = Page::Library;
@@ -88,6 +90,10 @@ pub(crate) fn on_key(s: &mut App, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> boo
         s.page = Page::Settings;
         s.dismiss_page_overlays();
         true
+    } else if MOD_6.matches_tx(ev, tx) {
+        s.page = Page::FlacChecker;
+        s.dismiss_page_overlays();
+        true
     } else if MOD_L.matches_tx(ev, tx) {
         s.page = Page::Downloads;
         s.dismiss_page_overlays();
@@ -99,6 +105,7 @@ pub(crate) fn on_key(s: &mut App, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> boo
             tx.focus_when_shown("search", false);
         } else if s.catalog_providers().next().is_some() {
             s.page = Page::Catalog;
+            s.load_catalog_home_if_idle();
             tx.focus_when_shown("catalog-input", false);
         } else if !s.history.is_empty() {
             s.page = Page::Library;
@@ -118,7 +125,7 @@ pub(crate) fn on_key(s: &mut App, ev: &rune::KeyEvent, tx: &mut rune::Tx) -> boo
         s.undo_last();
         true
     } else if ALT_LEFT.matches_tx(ev, tx) && s.page == Page::Catalog && s.catalog.can_go_back() {
-        s.catalog.back();
+        s.back_in_catalog();
         true
     } else if ESC.matches_tx(ev, tx) {
         if std::mem::take(&mut s.queue_menu_open) || s.confirm_action.take().is_some() {
@@ -198,7 +205,7 @@ fn main() {
             ("library-outdated-metadata", fixtures::library_outdated_metadata),
             ("catalog", fixtures::catalog_results),
             ("catalog-feed", fixtures::catalog_feed),
-            ("catalog-feed-hidden", fixtures::catalog_feed_hidden),
+            ("catalog-spotify-feed", fixtures::catalog_spotify_feed),
             ("catalog-idle", fixtures::catalog_idle),
             ("catalog-resolver-sources", fixtures::catalog_with_resolver_sources),
             ("catalog-batch", fixtures::catalog_batch),
@@ -224,6 +231,9 @@ fn main() {
             ("imported", fixtures::imported),
             ("notifications", fixtures::notifications),
             ("settings", fixtures::settings),
+            ("settings-default-dropdown", fixtures::settings_default_dropdown),
+            ("settings-customized", fixtures::settings_customized),
+            ("settings-reset-downloads", fixtures::settings_reset_downloads),
             ("settings-matcha", fixtures::settings_matcha),
             ("settings-update-available", fixtures::settings_update_available),
             ("output-settings", fixtures::output_settings),
@@ -231,6 +241,12 @@ fn main() {
             ("settings-auto-tag", fixtures::auto_tag_settings),
             ("settings-without-ffmpeg", fixtures::settings_without_ffmpeg),
             ("settings-without-browser", fixtures::settings_without_browser),
+            ("settings-helper-overrides", fixtures::settings_helper_overrides),
+            ("flac-checker", fixtures::flac_checker_empty),
+            ("flac-checker-dragging", fixtures::flac_checker_dragging),
+            ("flac-checker-results", fixtures::flac_checker_results),
+            ("verifier-single-spectrum", fixtures::flac_checker_single_spectrum),
+            ("verifier-detail", fixtures::flac_checker_detail),
             ("drop", fixtures::dropping),
             ("loading", fixtures::loading),
         ],

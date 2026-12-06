@@ -13,6 +13,12 @@
     "cyan-dl": {
       "version": "1.0.2"
     },
+    "deemixer": {
+      "version": "1.0.0"
+    },
+    "deemixweb": {
+      "version": "1.0.0"
+    },
     "deezer-web": {
       "version": "1.0.3"
     },
@@ -21,6 +27,12 @@
     },
     "flacdownloader": {
       "version": "1.0.3"
+    },
+    "jumo-dl": {
+      "version": "1.0.0"
+    },
+    "loudl": {
+      "version": "1.0.0"
     },
     "lrc-red": {
       "version": "1.0.1"

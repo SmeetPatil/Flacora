@@ -1,8 +1,9 @@
-//! The window: a sidebar with the five pages, banners, and the drop overlay.
+//! The window: the sidebar, pages, banners, and the drop overlay.
 
 mod catalog;
 mod downloads;
 mod extensions;
+mod flac_checker;
 mod library;
 mod settings;
 use crate::astryx::theme;
@@ -59,7 +60,8 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
         Page::Catalog => catalog::page(s, k),
         Page::Library => library::page(s, k),
         Page::Extensions => extensions::page(s, k, &mut overlays),
-        Page::Settings => settings::page(s, k, dark),
+        Page::Settings => settings::page(s, k, dark, &mut overlays),
+        Page::FlacChecker => flac_checker::page(s, k, &mut overlays),
     };
     let content = col().key("content").grow(1.0).shrink().min_w(0.0).h_full().items_center().child(page);
     // Extension packages can be dropped anywhere on the window.
@@ -74,7 +76,13 @@ pub fn view(s: &App, cx: &mut Cx<App>) -> El {
         .on_drop_files(|s: &mut App, files, _| s.install_files(files))
         .accepts_extensions(&store::PACKAGE_EXTENSIONS)
         .on_drop_hover(|s: &mut App, over, _| s.drop_over = over)
-        .on_drop_rejected(|s: &mut App, files, _| s.reject_files(files));
+        .on_drop_rejected(|s: &mut App, files, _| {
+            if s.page == Page::FlacChecker {
+                s.warn("Choose or drop one or more FLAC files.");
+            } else {
+                s.reject_files(files);
+            }
+        });
     let empty_extensions = s.page == Page::Extensions && s.loaded && s.installed.is_empty();
     if s.drop_over && !empty_extensions {
         overlays.push(drop_overlay(k));
@@ -130,22 +138,26 @@ fn sidebar(s: &App, k: &Kit) -> El {
         );
     let active = s.active_jobs();
     let extensions = s.installed.len();
-    let items: [(Page, &'static Icon, &str, Option<String>); 5] = [
-        (Page::Downloads, &icons::DOWNLOAD, "Downloads", (active > 0).then(|| active.to_string())),
-        (Page::Catalog, &icons::SEARCH, "Catalog", None),
-        (Page::Library, &icons::LIBRARY, "Library", (!s.history.is_empty()).then(|| s.history.len().to_string())),
-        (Page::Extensions, &icons::PUZZLE, "Extensions", s.loaded.then(|| extensions.to_string())),
-        (Page::Settings, &icons::SETTINGS, "Settings", None),
+    let items: [(Page, &'static Icon, &str, char, Option<String>); 6] = [
+        (Page::Downloads, &icons::DOWNLOAD, "Downloads", '1', (active > 0).then(|| active.to_string())),
+        (Page::Catalog, &icons::SEARCH, "Catalog", '2', None),
+        (Page::Library, &icons::LIBRARY, "Library", '3', (!s.history.is_empty()).then(|| s.history.len().to_string())),
+        (Page::Extensions, &icons::PUZZLE, "Extensions", '4', s.loaded.then(|| extensions.to_string())),
+        (Page::FlacChecker, &icons::ACTIVITY, "Verifier", '6', None),
+        (Page::Settings, &icons::SETTINGS, "Settings", '5', None),
     ];
     let mut sidebar = Sidebar::new().label("Pages").header(brand);
-    for (index, (page, glyph, label, badge)) in items.into_iter().enumerate() {
+    for (page, glyph, label, digit, badge) in items {
         let selected = s.page == page;
-        let digit = char::from_digit((index + 1) as u32, 10).expect("sidebar index digit");
         let shortcut = Chord::new(ChordKey::Char(digit)).with(ChordMod::Primary).label();
         let mut item = SidebarRow::new(label)
             .icon(glyph)
             .selected(selected)
             .on_select(move |s: &mut App, _| {
+                if page == Page::Catalog {
+                    s.show_catalog();
+                    return;
+                }
                 s.page = page;
                 s.dismiss_page_overlays();
                 if page == Page::Library {
@@ -155,7 +167,7 @@ fn sidebar(s: &App, k: &Kit) -> El {
         if let Some(badge) = badge {
             item = item.badge(badge);
         }
-        let mut item = item.build(k).key(format!("nav-{}", label.to_lowercase())).shortcut_hint(shortcut);
+        let mut item = item.build(k).key(format!("nav-{}", label.to_ascii_lowercase().replace(' ', "-"))).shortcut_hint(shortcut);
         if page == Page::Downloads && active > 0 {
             item = item.label(format!("{label}, {active} active"));
         } else if page == Page::Library && !s.history.is_empty() {
@@ -201,8 +213,6 @@ fn project_shortcuts(s: &App, k: &Kit) -> El {
             .child(logo)
             .child(text(project.name).font(k.ty.ui).color(k.c.text_base).truncate().a11y_hidden());
         let status = footer_link(k, format!("project-{}-status", project.id), format!("{} Server Status", project.name), project.status)
-            .gap(FLACORA.spacing.small)
-            .child(icon(&icons::ACTIVITY, FLACORA.icons.small).color(k.c.icon_muted).a11y_hidden())
             .child(text("Status").font(k.ty.small).color(k.c.text_muted).a11y_hidden());
         row().w_full().gap(FLACORA.spacing.small).center_y().child(website).child(status)
     });

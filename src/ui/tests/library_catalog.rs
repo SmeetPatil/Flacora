@@ -277,7 +277,7 @@ fn catalog_only_extensions_are_selectable_in_catalog_and_hidden_from_library_loo
 }
 
 #[test]
-fn catalog_navigation_and_provider_changes_wait_for_the_home_feed_button() {
+fn catalog_opens_spotify_home_and_switches_feeds_with_the_platform_below_search() {
     let directory = tempfile::tempdir().unwrap();
     let mut rt = runtime(fixtures::catalog_idle);
     rt.state.paths.root = directory.path().to_path_buf();
@@ -288,40 +288,57 @@ fn catalog_navigation_and_provider_changes_wait_for_the_home_feed_button() {
 
     tap(&mut rt, "nav-downloads");
     tap(&mut rt, "nav-catalog");
-    assert!(rt.find("catalog-idle").is_some());
-    assert!(!rt.state.catalog.busy());
+    assert_eq!(rt.state.catalog.active_extension(), Some("spotify-web"));
+    assert!(rt.find("catalog-home").is_none());
+    let ([_, search_top, _, search_height], _) = rt.presented("catalog-input").unwrap();
+    let ([_, platforms_top, _, _], _) = rt.presented("catalog-providers").unwrap();
+    assert!(platforms_top > search_top + search_height);
 
     tap(&mut rt, "catalog-provider-tidal-web");
     assert_eq!(rt.state.catalog.provider.as_deref(), Some("tidal-web"));
-    assert!(rt.find("catalog-idle").is_some());
-    assert!(!rt.state.catalog.busy());
-
-    tap(&mut rt, "catalog-home");
     assert_eq!(rt.state.catalog.active_extension(), Some("tidal-web"));
-    tap(&mut rt, "catalog-home");
-    assert!(!rt.state.catalog.busy(), "hiding an in-flight feed cancels its request");
-    assert!(rt.find("catalog-idle").is_some());
 }
 
 #[test]
-fn the_home_feed_toggle_hides_and_restores_a_loaded_feed() {
-    let mut rt = runtime(fixtures::catalog_feed);
+fn catalog_search_back_restores_the_home_feed_and_its_selection() {
+    use crate::{app::{Link, Msg}, runner::JobEvent};
+    let directory = tempfile::tempdir().unwrap();
+    let mut rt = runtime(fixtures::catalog_idle);
+    rt.state.paths.root = directory.path().to_path_buf();
+    for extension in &mut rt.state.installed {
+        extension.dir = directory.path().join(&extension.manifest.id);
+    }
+    rt.state.link = Some(Link::new(std::sync::Arc::new(|| {})));
+    let finish = |rt: &mut Runtime<App>, id, title, home| {
+        let sections = if home {
+            serde_json::json!([{ "title": "Featured Tracks", "urls": ["https://open.spotify.com/track/1CPZ5BxNNd0n0nF4Orb9JS"] }])
+        } else {
+            serde_json::json!([])
+        };
+        let result = serde_json::json!({"event": "catalog", "page": {
+            "title": title, "sections": sections,
+            "items": [{"kind": "track", "title": "Golden", "url": "https://open.spotify.com/track/1CPZ5BxNNd0n0nF4Orb9JS"}],
+        }});
+        rt.state.apply(Msg::Catalog(id, JobEvent::Line(format!("{}{result}", crate::protocol::PREFIX))));
+        rt.state.apply(Msg::Catalog(id, JobEvent::Exit(Ok(0))));
+        rt.invalidate();
+        rt.frame(0.0);
+    };
+
+    tap(&mut rt, "nav-catalog");
+    finish(&mut rt, 1, "Spotify Home", true);
     tap(&mut rt, "catalog-feed-item-0-0");
     let selected = rt.state.catalog.selected.clone();
-
-    tap(&mut rt, "catalog-home");
-    assert!(rt.find("catalog-feed").is_none());
-    assert!(rt.find("catalog-idle").is_some());
-
-    tap(&mut rt, "catalog-home");
+    rt.state.catalog.input = rune::TextEdit::new("Golden");
+    rt.invalidate();
+    rt.frame(0.0);
+    tap(&mut rt, "catalog-submit");
+    finish(&mut rt, 2, "Search results", false);
+    assert!(rt.find("catalog-results").is_some());
+    tap(&mut rt, "catalog-back");
     assert!(rt.find("catalog-feed-item-0-0").is_some());
     assert_eq!(rt.state.catalog.selected, selected);
     assert!(!rt.state.catalog.busy());
-
-    tap(&mut rt, "catalog-home");
-    tap(&mut rt, "catalog-provider-spotify-web");
-    tap(&mut rt, "catalog-home");
-    assert!(rt.find("catalog-feed").is_none(), "a provider change drops the previous feed");
 }
 
 #[test]
