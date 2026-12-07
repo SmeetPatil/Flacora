@@ -1,0 +1,52 @@
+# Built application files
+*.apk
+*.ap_
+*.aab
+*.dex
+*.class
+
+# Gradle & Kotlin
+.gradle/
+.kotlin/
+build/
+*/build/
+
+# Keep Gradle wrapper jar & version catalog tracked
+!gradle/wrapper/gradle-wrapper.jar
+
+# Local configuration & signing credentials
+local.properties
+keystore.properties
+*.jks
+*.keystore
+
+# Android Studio / IntelliJ IDEA
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+captures/
+out/
+
+# NDK / Native build artifacts
+.externalNativeBuild/
+.cxx/
+obj/
+
+# Profiling, logs & temporary files
+*.hprof
+*.log
+*.swp
+*.swo
+*~
+
+# OS metadata
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+Desktop.ini
+
+# Reference clone (if present)
+_ref_flacora/
